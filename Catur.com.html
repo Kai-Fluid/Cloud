@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>Catur.com — Master Lobby, Replay & Move Analyst</title>
+    <title>Catur.com — Master Lobby, Chess Academy & Replay Analyst</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -73,7 +73,7 @@
             50% { box-shadow: inset 0 0 26px rgba(236, 72, 153, 1); }
         }
 
-        /* Saran Langkah Terbaik (Replay Hint) */
+        /* Saran Langkah Terbaik (Replay Hint & Academy Coach Hint) */
         .sq-best-from {
             box-shadow: inset 0 0 0 3px #38bdf8, inset 0 0 14px rgba(56, 189, 248, 0.65) !important;
         }
@@ -228,7 +228,9 @@
             contain: layout paint;
         }
 
-        /* Layer Bidak GPU-Accelerated untuk Motion Halus + Goyangan (Wobble) */
+        /* ===================================================================== */
+        /* ISOLASI KETAT MOTION BIDAK: HANYA BIDAK YANG BERGERAK YANG BERANIMASI   */
+        /* ===================================================================== */
         .pieces-layer {
             position: absolute;
             inset: 0;
@@ -245,13 +247,16 @@
             display: flex;
             align-items: center;
             justify-content: center;
-            will-change: transform;
-            transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
             pointer-events: none;
+            /* Default: bidak diam benar-benar statis tanpa transisi apa pun */
+            transition: none;
         }
 
-        .piece-node.instant {
-            transition: none !important;
+        /* Hanya ditambahkan secara eksklusif pada bidak yang baru saja dijalankan */
+        .piece-node.piece-sliding {
+            will-change: transform;
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+            z-index: 15;
         }
 
         .piece-inner {
@@ -261,27 +266,27 @@
             align-items: center;
             justify-content: center;
             transform-origin: 50% 82%;
-            transition: transform 0.15s ease;
         }
 
         .piece-node.selected .piece-inner {
             transform: scale(1.11) translateY(-3%);
+            transition: transform 0.14s ease;
         }
 
-        /* Animasi Goyangan Halus (Spring Wobble) saat Bidak Mendarat */
+        /* Goyangan elastis eksklusif pada bidak yang baru mendarat */
         .piece-wobble {
-            animation: pieceLandingWobble 0.46s cubic-bezier(0.25, 1, 0.5, 1);
+            animation: pieceLandingWobble 0.48s cubic-bezier(0.25, 1, 0.5, 1);
         }
 
         @keyframes pieceLandingWobble {
             0% {
-                transform: scale(1.12, 0.9) rotate(0deg);
+                transform: scale(1.13, 0.89) rotate(0deg);
             }
             24% {
-                transform: scale(0.93, 1.08) rotate(-6.5deg);
+                transform: scale(0.92, 1.09) rotate(-7deg);
             }
             48% {
-                transform: scale(1.04, 0.96) rotate(4.5deg);
+                transform: scale(1.05, 0.95) rotate(4.5deg);
             }
             72% {
                 transform: scale(0.98, 1.02) rotate(-2deg);
@@ -296,6 +301,22 @@
             height: 100%;
             filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.38));
             pointer-events: none;
+        }
+
+        /* Animasi Karakter Coach Berbicara di Mode Belajar Catur */
+        .coach-speaking-ring {
+            animation: coachSpeakPulse 0.9s ease-in-out infinite;
+        }
+
+        @keyframes coachSpeakPulse {
+            0%, 100% {
+                box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.65);
+                transform: scale(1);
+            }
+            50% {
+                box-shadow: 0 0 0 6px rgba(56, 189, 248, 0);
+                transform: scale(1.03);
+            }
         }
 
         /* Lencana Klasifikasi Langkah di Sudut Kotak */
@@ -366,7 +387,7 @@
 <body class="min-h-screen flex flex-col">
 
     <!-- ========================================================================= -->
-    <!-- HALAMAN 1: LOBBY UTAMA (TEMA CHESS.COM)                                    -->
+    <!-- HALAMAN 1: LOBBY UTAMA (TEMA CHESS.COM + CHESS ACADEMY)                   -->
     <!-- ========================================================================= -->
     <div id="lobbyScreen" class="flex-1 flex flex-col">
         <!-- Top Navbar Lobby -->
@@ -384,14 +405,14 @@
                                 Catur<span class="text-[#81b64c]">.com</span>
                             </h1>
                             <span class="text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-[#1baca6]/20 text-[#5eead4] border border-[#1baca6]/40">
-                                Master Lobby
+                                Master Academy
                             </span>
                         </div>
-                        <p id="lobbySubtitle" class="text-xs text-gray-400 mt-1">Pilih mode, atur papan & bidak, atau tonton replay analisismu</p>
+                        <p id="lobbySubtitle" class="text-xs text-gray-400 mt-1">Pilih mode, belajar bersama Grandmaster, atau tonton replay analisismu</p>
                     </div>
                 </div>
 
-                <!-- Pemilih Bahasa & Quick Sound -->
+                <!-- Pemilih Bahasa & Tes Suara -->
                 <div class="flex items-center gap-2">
                     <div class="flex items-center bg-[#302e2b] rounded-lg p-0.5 border border-[#3c3934]">
                         <button id="lobbyLangId" onclick="setLanguage('id')" class="px-2.5 py-1 rounded text-xs font-bold bg-[#81b64c] text-white transition">ID</button>
@@ -411,44 +432,57 @@
             <!-- KOLOM KIRI (7 Kolom): Pemilihan Mode Permainan + Tombol Mulai -->
             <div class="lg:col-span-7 space-y-4">
                 <div class="bg-[#262421] border border-[#3c3934] rounded-2xl p-4 sm:p-5 shadow-xl">
-                    <div class="flex items-center justify-between mb-3.5">
+                    <div class="flex items-center justify-between mb-3.5 flex-wrap gap-2">
                         <div>
                             <h2 id="txtChooseModeTitle" class="font-display font-extrabold text-base sm:text-lg text-white">Pilih Mode Permainan</h2>
-                            <p id="txtChooseModeDesc" class="text-xs text-gray-400">Semua mode klasik & tanpa batas aturan tersedia di sini</p>
+                            <p id="txtChooseModeDesc" class="text-xs text-gray-400">Lawan Bot, Belajar dengan Coach Terkenal, atau Main Berdua</p>
                         </div>
                         <span id="selectedModePill" class="text-xs font-bold px-2.5 py-1 rounded-full bg-[#81b64c]/20 text-[#95c95f] border border-[#81b64c]/40">
                             vs Computer • Medium
                         </span>
                     </div>
 
-                    <!-- Tab Utama: vs Computer vs Local Play (Offline Multiplayer) -->
-                    <div class="grid grid-cols-2 gap-2.5 mb-4">
-                        <button id="lobbyTabAI" onclick="selectLobbyCategory('ai')" class="p-3.5 rounded-xl border-2 border-[#81b64c] bg-[#302e2b] text-left transition flex items-center gap-3 shadow-md">
-                            <div class="w-10 h-10 rounded-lg bg-[#81b64c] text-white flex items-center justify-center shrink-0">
+                    <!-- 3 Tab Utama: vs Computer | Belajar Catur (Academy) | Local Play -->
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 mb-4">
+                        <button id="lobbyTabAI" onclick="selectLobbyCategory('ai')" class="p-3 rounded-xl border-2 border-[#81b64c] bg-[#302e2b] text-left transition flex items-center gap-2.5 shadow-md">
+                            <div class="w-9 h-9 rounded-lg bg-[#81b64c] text-white flex items-center justify-center shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                     <rect x="4" y="5" width="16" height="12" rx="2"/><path d="M12 2v3M8 10h.01M16 10h.01M9 14h6"/>
                                 </svg>
                             </div>
-                            <div>
-                                <div id="txtTabAI" class="font-bold text-sm text-white">vs Computer</div>
-                                <div id="txtTabAISub" class="text-[11px] text-gray-400">4 Tingkat Kesulitan AI</div>
+                            <div class="min-w-0">
+                                <div id="txtTabAI" class="font-bold text-xs sm:text-sm text-white truncate">vs Computer</div>
+                                <div id="txtTabAISub" class="text-[10.5px] text-gray-400 truncate">4 Tingkat Kesulitan</div>
                             </div>
                         </button>
 
-                        <button id="lobbyTabPvP" onclick="selectLobbyCategory('pvp')" class="p-3.5 rounded-xl border-2 border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-lg bg-[#3c3934] text-gray-200 flex items-center justify-center shrink-0">
+                        <button id="lobbyTabLearn" onclick="selectLobbyCategory('learn')" class="p-3 rounded-xl border-2 border-[#3c3934] bg-[#211f1c] hover:border-sky-500/70 text-left transition flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-lg bg-sky-600 text-white flex items-center justify-center shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l9-5-9-5-9 5 9 5z"/>
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 14l6.16-3.422a12.083 12.083 0 01.665 6.479A11.952 11.952 0 0012 20.055a11.952 11.952 0 00-6.824-2.998 12.078 12.078 0 01.665-6.479L12 14z"/>
+                                </svg>
+                            </div>
+                            <div class="min-w-0">
+                                <div id="txtTabLearn" class="font-bold text-xs sm:text-sm text-sky-300 truncate">Belajar Catur</div>
+                                <div id="txtTabLearnSub" class="text-[10.5px] text-gray-400 truncate">Magnus, Hikaru, Gotham</div>
+                            </div>
+                        </button>
+
+                        <button id="lobbyTabPvP" onclick="selectLobbyCategory('pvp')" class="p-3 rounded-xl border-2 border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-lg bg-[#3c3934] text-gray-200 flex items-center justify-center shrink-0">
                                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/>
                                 </svg>
                             </div>
-                            <div>
-                                <div id="txtTabPvP" class="font-bold text-sm text-white">Local Play</div>
-                                <div id="txtTabPvPSub" class="text-[11px] text-gray-400">Offline Multiplayer (1 Layar)</div>
+                            <div class="min-w-0">
+                                <div id="txtTabPvP" class="font-bold text-xs sm:text-sm text-white truncate">Local Play</div>
+                                <div id="txtTabPvPSub" class="text-[10.5px] text-gray-400 truncate">2 Pemain (1 Layar)</div>
                             </div>
                         </button>
                     </div>
 
-                    <!-- OPSI MODE: VS COMPUTER -->
+                    <!-- OPSI MODE 1: VS COMPUTER -->
                     <div id="lobbyAISection" class="space-y-4">
                         <div>
                             <label id="txtSelectBotLabel" class="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Tingkat Kesulitan Bot</label>
@@ -503,7 +537,85 @@
                         </div>
                     </div>
 
-                    <!-- OPSI MODE: LOCAL PLAY (OFFLINE MULTIPLAYER) -->
+                    <!-- OPSI MODE 2: BELAJAR MAIN CATUR (CHESS ACADEMY DENGAN COACH TERKENAL) -->
+                    <div id="lobbyLearnSection" class="hidden space-y-4">
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <label id="txtSelectCoachLabel" class="block text-xs font-bold uppercase tracking-wider text-sky-400">Pilih Coach & Karakter Master Catur</label>
+                                <span class="text-[10.5px] text-gray-400">Dilengkapi Voice Line & Panduan</span>
+                            </div>
+
+                            <!-- 3 Kartu Karakter Coach -->
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <!-- Coach 1: Magnus Carlsen -->
+                                <button onclick="selectLobbyCoach('magnus')" id="lobby-coach-magnus" class="lobby-coach-card p-3 rounded-xl border-2 border-sky-400 bg-[#32302c] text-left transition flex flex-col justify-between gap-2">
+                                    <div class="flex items-center gap-2.5">
+                                        <div id="lobbyAvatarMagnus" class="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-sky-400/50 bg-[#1e293b]"></div>
+                                        <div class="min-w-0">
+                                            <div class="font-display font-extrabold text-xs sm:text-sm text-white truncate">Magnus Carlsen</div>
+                                            <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/50">2882 • GOAT</span>
+                                        </div>
+                                    </div>
+                                    <p id="lobby-coach-desc-magnus" class="text-[11px] text-gray-300 leading-snug">
+                                        Juara Dunia 5x. Mengajarkan kontrol pusat, struktur bidak, & presisi endgame.
+                                    </p>
+                                </button>
+
+                                <!-- Coach 2: Hikaru Nakamura -->
+                                <button onclick="selectLobbyCoach('hikaru')" id="lobby-coach-hikaru" class="lobby-coach-card p-3 rounded-xl border border-[#3c3934] bg-[#211f1c] hover:border-amber-400/70 text-left transition flex flex-col justify-between gap-2">
+                                    <div class="flex items-center gap-2.5">
+                                        <div id="lobbyAvatarHikaru" class="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-amber-400/40 bg-[#292524]"></div>
+                                        <div class="min-w-0">
+                                            <div class="font-display font-extrabold text-xs sm:text-sm text-white truncate">Hikaru Nakamura</div>
+                                            <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700/50">2802 • Blitz</span>
+                                        </div>
+                                    </div>
+                                    <p id="lobby-coach-desc-hikaru" class="text-[11px] text-gray-400 leading-snug">
+                                        Master taktik & kecepatan ("Takes, takes, takes!"). Ahli garpu, paku, & kalkulasi cepat.
+                                    </p>
+                                </button>
+
+                                <!-- Coach 3: GothamChess -->
+                                <button onclick="selectLobbyCoach('gotham')" id="lobby-coach-gotham" class="lobby-coach-card p-3 rounded-xl border border-[#3c3934] bg-[#211f1c] hover:border-rose-400/70 text-left transition flex flex-col justify-between gap-2">
+                                    <div class="flex items-center gap-2.5">
+                                        <div id="lobbyAvatarGotham" class="w-12 h-12 rounded-xl overflow-hidden shrink-0 border border-rose-400/40 bg-[#27272a]"></div>
+                                        <div class="min-w-0">
+                                            <div class="font-display font-extrabold text-xs sm:text-sm text-white truncate">GothamChess</div>
+                                            <span class="inline-block text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-950 text-rose-300 border border-rose-700/50">2350 • IM</span>
+                                        </div>
+                                    </div>
+                                    <p id="lobby-coach-desc-gotham" class="text-[11px] text-gray-400 leading-snug">
+                                        Levy Rozman! Enerjik & jenaka ("THE ROOOOK!"). Mengajarkan pembukaan & pengorbanan.
+                                    </p>
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Pilihan Materi / Kurikulum Belajar -->
+                        <div>
+                            <label id="txtSelectLessonLabel" class="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Materi Latihan & Sparring</label>
+                            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <button onclick="selectLobbyLesson('opening')" id="lobby-lesson-opening" class="lobby-lesson-card p-2.5 rounded-xl border-2 border-sky-400 bg-[#32302c] text-left transition">
+                                    <div class="font-bold text-xs text-white">1. Prinsip Pembukaan & Kontrol Pusat</div>
+                                    <div class="text-[10.5px] text-gray-300 mt-0.5">Kuasai petak pusat, kembangkan kuda/gajah & rokade aman.</div>
+                                </button>
+                                <button onclick="selectLobbyLesson('tactics')" id="lobby-lesson-tactics" class="lobby-lesson-card p-2.5 rounded-xl border border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition">
+                                    <div class="font-bold text-xs text-white">2. Taktik Garpu (Fork) & Paku (Pin)</div>
+                                    <div class="text-[10.5px] text-gray-400 mt-0.5">Latihan melihat serangan ganda & menjebak perwira lawan.</div>
+                                </button>
+                                <button onclick="selectLobbyLesson('sacrifice')" id="lobby-lesson-sacrifice" class="lobby-lesson-card p-2.5 rounded-xl border border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition">
+                                    <div class="font-bold text-xs text-white">3. Pengorbanan Brilian & Skakmat</div>
+                                    <div class="text-[10.5px] text-gray-400 mt-0.5">Latihan menemukan serangan mematikan ke raja lawan.</div>
+                                </button>
+                                <button onclick="selectLobbyLesson('sparring')" id="lobby-lesson-sparring" class="lobby-lesson-card p-2.5 rounded-xl border border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition">
+                                    <div class="font-bold text-xs text-white">4. Sparring Terbimbing Penuh</div>
+                                    <div class="text-[10.5px] text-gray-400 mt-0.5">Main dari awal dengan komentar real-time & fitur saran langkah.</div>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- OPSI MODE 3: LOCAL PLAY (OFFLINE MULTIPLAYER) -->
                     <div id="lobbyPvPSection" class="hidden space-y-4">
                         <div>
                             <label id="txtPvpVariantLabel" class="block text-xs font-bold uppercase tracking-wider text-gray-400 mb-2">Varian Local Multiplayer (2 Pemain)</label>
@@ -540,7 +652,7 @@
                     </div>
 
                     <!-- Tombol Utama Masuk ke Permainan -->
-                    <button onclick="startMatchFromLobby()" class="mt-5 w-full py-3.5 px-5 bg-[#81b64c] hover:bg-[#95c95f] active:scale-[0.99] text-white font-display font-extrabold text-base rounded-xl shadow-lg shadow-[#81b64c]/20 transition flex items-center justify-center gap-2.5 cursor-pointer">
+                    <button onclick="startMatchFromLobby()" id="btnStartLobbyAction" class="mt-5 w-full py-3.5 px-5 bg-[#81b64c] hover:bg-[#95c95f] active:scale-[0.99] text-white font-display font-extrabold text-base rounded-xl shadow-lg shadow-[#81b64c]/20 transition flex items-center justify-center gap-2.5 cursor-pointer">
                         <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 24 24">
                             <path d="M8 5v14l11-7z"/>
                         </svg>
@@ -581,9 +693,7 @@
 
                     <!-- Mini Preview Papan 4x4 Interaktif -->
                     <div class="flex items-center justify-center bg-[#211f1c] p-3 rounded-xl border border-[#3c3934]">
-                        <div id="lobbyMiniPreview" class="w-44 h-44 sm:w-48 sm:h-48 grid grid-cols-4 grid-rows-4 rounded-lg overflow-hidden shadow-xl border border-[#45423e]">
-                            <!-- Diisi via JS sesuai tema papan & gaya bidak -->
-                        </div>
+                        <div id="lobbyMiniPreview" class="w-44 h-44 sm:w-48 sm:h-48 grid grid-cols-4 grid-rows-4 rounded-lg overflow-hidden shadow-xl border border-[#45423e]"></div>
                     </div>
 
                     <!-- Pilihan Tema Papan Catur -->
@@ -655,7 +765,7 @@
                     <!-- Slider Volume -->
                     <div class="bg-[#211f1c] border border-[#3c3934] rounded-xl p-3 space-y-2">
                         <div class="flex items-center justify-between">
-                            <span id="txtVolumeLabel" class="text-xs font-bold text-gray-200">Volume Efek Suara</span>
+                            <span id="txtVolumeLabel" class="text-xs font-bold text-gray-200">Volume Efek Suara & Voice</span>
                             <span id="volumeValueText" class="text-xs font-mono font-bold text-[#81b64c]">80%</span>
                         </div>
                         <div class="flex items-center gap-3">
@@ -674,8 +784,8 @@
                     <!-- Toggle Animasi Goyangan & Gelombang Brilliant -->
                     <div class="bg-[#211f1c] border border-[#3c3934] rounded-xl p-3 flex items-center justify-between">
                         <div>
-                            <div id="txtAnimToggleTitle" class="text-xs font-bold text-gray-200">Efek Motion & Gelombang Brilliant</div>
-                            <div id="txtAnimToggleDesc" class="text-[11px] text-gray-400">Goyangan bidak halus & riak papan saat langkah brilian</div>
+                            <div id="txtAnimToggleTitle" class="text-xs font-bold text-gray-200">Efek Bidak Aktif & Gelombang Brilliant</div>
+                            <div id="txtAnimToggleDesc" class="text-[11px] text-gray-400">Goyangan bidak yang berjalan & riak papan saat langkah brilian</div>
                         </div>
                         <label class="relative inline-flex items-center cursor-pointer">
                             <input type="checkbox" id="lobbyEffectsCheck" checked class="sr-only peer" onchange="updateSettingsFromLobby()">
@@ -700,7 +810,7 @@
     </div>
 
     <!-- ========================================================================= -->
-    <!-- HALAMAN 2: IN-GAME & REPLAY VIEW                                          -->
+    <!-- HALAMAN 2: IN-GAME, ACADEMY COACHING & REPLAY VIEW                        -->
     <!-- ========================================================================= -->
     <div id="gameScreen" class="hidden min-h-screen flex flex-col">
         <!-- Header Atas In-Game / Replay -->
@@ -726,7 +836,7 @@
                 </div>
 
                 <div class="flex items-center gap-2">
-                    <button onclick="toggleSoundInGame()" class="p-2 rounded-lg bg-[#302e2b] hover:bg-[#3c3934] text-gray-200 border border-[#3c3934] transition" title="Suara">
+                    <button onclick="toggleSoundInGame()" class="p-2 rounded-lg bg-[#302e2b] hover:bg-[#3c3934] text-gray-200 border border-[#3c3934] transition" title="Suara & Voice">
                         <svg id="inGameSoundOn" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M11 5L6 9H2v6h4l5 4V5zM15.54 8.46a5 5 0 010 7.07M19.07 4.93a10 10 0 010 14.14"/>
                         </svg>
@@ -747,7 +857,7 @@
                 <!-- Pemain Atas -->
                 <div class="flex items-center justify-between bg-[#262421] px-3 py-2 rounded-xl shadow-md border border-[#3c3934]">
                     <div class="flex items-center gap-2.5">
-                        <div id="topAvatar" class="w-9 h-9 rounded-lg bg-[#3c3934] flex items-center justify-center text-gray-200 shadow-inner"></div>
+                        <div id="topAvatar" class="w-9 h-9 rounded-lg bg-[#3c3934] flex items-center justify-center text-gray-200 shadow-inner overflow-hidden"></div>
                         <div>
                             <div class="flex items-center gap-2">
                                 <span id="topName" class="font-bold text-sm text-gray-100">Bot Medium</span>
@@ -817,7 +927,7 @@
                 <!-- Pemain Bawah -->
                 <div class="flex items-center justify-between bg-[#262421] px-3 py-2 rounded-xl shadow-md border border-[#3c3934]">
                     <div class="flex items-center gap-2.5">
-                        <div id="bottomAvatar" class="w-9 h-9 rounded-lg bg-[#739552] flex items-center justify-center text-white shadow-inner"></div>
+                        <div id="bottomAvatar" class="w-9 h-9 rounded-lg bg-[#739552] flex items-center justify-center text-white shadow-inner overflow-hidden"></div>
                         <div>
                             <div class="flex items-center gap-2">
                                 <span id="bottomName" class="font-bold text-sm text-gray-100">Anda (Putih)</span>
@@ -832,7 +942,7 @@
                 </div>
             </div>
 
-            <!-- BAGIAN KANAN: Panel Status, Riwayat Langkah & Panel Analisis Replay -->
+            <!-- BAGIAN KANAN: Panel Status, Panggung Coach (Belajar Catur), Riwayat Langkah & Replay -->
             <div class="w-full max-w-[560px] lg:w-[410px] bg-[#262421] rounded-2xl border border-[#3c3934] shadow-xl flex flex-col justify-between overflow-hidden">
 
                 <!-- Status Banner -->
@@ -844,9 +954,45 @@
                     </div>
                 </div>
 
+                <!-- PANGGUNG KARAKTER COACH (KHUSUS AKTIF SAAT MODE BELAJAR CATUR) -->
+                <div id="academyCoachStage" class="hidden p-3.5 bg-gradient-to-br from-[#1d242b] to-[#1e1c1a] border-b border-[#3c3934] space-y-2.5">
+                    <div class="flex items-start gap-3">
+                        <!-- Potret Karakter SVG Coach -->
+                        <div id="stageCoachPortrait" class="w-16 h-16 rounded-2xl overflow-hidden shrink-0 border-2 border-sky-400 bg-[#182026] shadow-lg transition-transform"></div>
+                        <div class="flex-1 min-w-0">
+                            <div class="flex items-center justify-between gap-1.5">
+                                <div>
+                                    <span id="stageCoachName" class="font-display font-extrabold text-sm text-white">Magnus Carlsen</span>
+                                    <span id="stageCoachTitleBadge" class="ml-1.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/50">Coach</span>
+                                </div>
+                                <button onclick="replayCurrentCoachVoice()" class="px-2 py-1 rounded-lg bg-sky-900/60 hover:bg-sky-800 text-sky-200 border border-sky-500/40 text-[10.5px] font-bold flex items-center gap-1 transition cursor-pointer" title="Putar Ulang Suara Coach">
+                                    <span>🔊</span>
+                                    <span id="txtReplayVoiceBtn">Suara</span>
+                                </button>
+                            </div>
+                            <!-- Gelembung Dialog Coach -->
+                            <div class="mt-1.5 bg-[#262421]/95 border border-[#3c3934] rounded-xl p-2.5 relative">
+                                <p id="stageCoachSpeechText" class="text-xs text-gray-100 leading-relaxed font-medium">
+                                    "Mari kita mulai! Kuasai petak tengah papan terlebih dahulu."
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Tombol Bantuan Belajar (Saran Langkah & Tips Kurikulum) -->
+                    <div class="flex items-center justify-between gap-2 pt-1">
+                        <span id="stageLessonBadge" class="text-[10.5px] font-semibold text-sky-300 truncate">
+                            Materi: Prinsip Pembukaan
+                        </span>
+                        <button onclick="requestCoachHint()" id="btnRequestCoachHint" class="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[11px] font-bold shadow transition flex items-center gap-1 shrink-0 cursor-pointer">
+                            <span>💡</span>
+                            <span id="txtCoachHintBtn">Minta Saran Langkah</span>
+                        </button>
+                    </div>
+                </div>
+
                 <!-- PANEL ANALISIS MOVE (KHUSUS AKTIF SAAT MODE REPLAY) -->
                 <div id="replayAnalystCard" class="hidden p-3.5 bg-[#1e1c1a] border-b border-[#3c3934] space-y-3">
-                    <!-- Kartu Coach Review Per Langkah -->
                     <div id="replayCoachBox" class="bg-[#262421] border-2 border-[#3c3934] rounded-xl p-3 transition-colors">
                         <div class="flex items-start gap-2.5">
                             <div id="replaySymbolBadge" class="w-10 h-10 rounded-xl bg-[#3c3934] text-white font-display font-extrabold text-base flex items-center justify-center shrink-0 shadow">
@@ -887,12 +1033,10 @@
                     </div>
 
                     <!-- Rincian Badge Kualitas Langkah -->
-                    <div id="replayBreakdownGrid" class="grid grid-cols-3 gap-1.5 text-[11px]">
-                        <!-- Diisi saat Replay aktif -->
-                    </div>
+                    <div id="replayBreakdownGrid" class="grid grid-cols-3 gap-1.5 text-[11px]"></div>
                 </div>
 
-                <!-- Banner Info Singkat saat In-Game (Tanpa Panel Analisis Berat) -->
+                <!-- Banner Info Singkat saat In-Game Biasa -->
                 <div id="inGameCleanBanner" class="px-4 py-2.5 bg-[#1e1c1a] border-b border-[#3c3934] flex items-center justify-between text-xs text-gray-400">
                     <span id="txtInGameHint">Analisis langkah lengkap tersedia setelah pertandingan di mode Replay.</span>
                     <span id="brilliantLiveIndicator" class="hidden px-2 py-0.5 rounded-full bg-[#1baca6]/25 text-[#5eead4] font-extrabold animate-bounce">
@@ -901,7 +1045,7 @@
                 </div>
 
                 <!-- Daftar Notasi Langkah -->
-                <div class="flex-1 flex flex-col min-h-[170px] max-h-[260px] bg-[#262421]">
+                <div class="flex-1 flex flex-col min-h-[160px] max-h-[250px] bg-[#262421]">
                     <div class="px-4 py-2 bg-[#211f1c] border-b border-[#3c3934] grid grid-cols-12 text-[10px] font-bold uppercase tracking-wider text-gray-400">
                         <div class="col-span-2">#</div>
                         <div id="histWhiteLabel" class="col-span-5">Putih</div>
@@ -992,24 +1136,238 @@
     <script>
         /**
          * ============================================================================
-         * 1. KONFIGURASI GLOBAL, TEMA PAPAN, TEMA BIDAK, & PENYIMPANAN RIWAYAT
+         * 1. KONFIGURASI GLOBAL, MODEL KARAKTER COACH, & VOICE LINES
          * ============================================================================
          */
-        const STORAGE_KEY_HISTORY = 'catur_com_match_history_v1';
-        const STORAGE_KEY_PREFS = 'catur_com_prefs_v1';
+        const STORAGE_KEY_HISTORY = 'catur_com_match_history_v2';
+        const STORAGE_KEY_PREFS = 'catur_com_prefs_v2';
         const MAX_HISTORY_ITEMS = 5;
 
         let currentLang = 'id';
         let currentTheme = 'classic';
         let currentPieceTheme = 'neo';
 
-        // Preferensi Pengguna
         let userPrefs = {
             volume: 80,
             muted: false,
             effectsEnabled: true,
             showEvalBar: true,
             autoFlipPvP: false
+        };
+
+        // Model Karakter SVG Khusus untuk Magnus Carlsen, Hikaru Nakamura, & GothamChess
+        const COACH_PROFILES = {
+            magnus: {
+                id: 'magnus',
+                name: 'Magnus Carlsen',
+                rating: '2882',
+                badge: 'World Champion',
+                accentColor: '#38bdf8',
+                pitch: 0.92,
+                rate: 0.96,
+                avatarSVG: `
+                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                        <defs>
+                            <linearGradient id="bgMagnus" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stop-color="#0f172a"/><stop offset="100%" stop-color="#0369a1"/>
+                            </linearGradient>
+                        </defs>
+                        <rect width="100" height="100" fill="url(#bgMagnus)"/>
+                        <!-- Jas & Kerah Putih -->
+                        <path d="M18 100 C20 76, 35 70, 50 70 C65 70, 80 76, 82 100 Z" fill="#1e293b"/>
+                        <path d="M40 70 L50 86 L60 70 Z" fill="#f8fafc"/>
+                        <!-- Leher & Wajah -->
+                        <rect x="43" y="56" width="14" height="16" rx="5" fill="#f1c29b"/>
+                        <path d="M33 36 C33 22, 67 22, 67 36 C67 54, 59 64, 50 64 C41 64, 33 54, 33 36 Z" fill="#f5cba7"/>
+                        <!-- Rambut Cokelat Muda khas Magnus -->
+                        <path d="M31 37 C30 20, 44 14, 56 16 C66 17, 70 25, 68 37 C66 28, 60 25, 51 26 C42 27, 35 29, 31 37 Z" fill="#7c5838"/>
+                        <!-- Alis Tegas & Mata Fokus -->
+                        <path d="M38 36 Q42 34 46 36" stroke="#4a3321" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+                        <path d="M54 36 Q58 34 62 36" stroke="#4a3321" stroke-width="2.4" fill="none" stroke-linecap="round"/>
+                        <circle cx="42" cy="40" r="2.2" fill="#1e293b"/>
+                        <circle cx="58" cy="40" r="2.2" fill="#1e293b"/>
+                        <!-- Hidung & Senyum Tenang Percaya Diri -->
+                        <path d="M50 40 L48 48 L52 48" stroke="#d49e72" stroke-width="1.8" fill="none" stroke-linecap="round"/>
+                        <path d="M44 54 Q50 57 56 53" stroke="#8c5338" stroke-width="2" fill="none" stroke-linecap="round"/>
+                        <!-- Simbol Mahkota Kecil -->
+                        <path d="M74 22 L77 15 L81 20 L85 15 L88 22 Z" fill="#38bdf8"/>
+                    </svg>
+                `,
+                lines: {
+                    id: {
+                        intro: "Halo, saya Magnus. Dalam catur, kendalikan petak tengah papan, aktifkan semua perwira, dan jangan terburu-buru.",
+                        good: "Langkah yang solid dan harmonis. Posisi bidakmu bekerja sama dengan sangat baik.",
+                        brilliant: "Luar biasa! Pengorbanan posisional yang murni dan mematikan. Seperti permainan juara dunia!",
+                        mistake: "Hmm, perhatikan kembali koordinasi bidakmu. Coba tekan tombol Saran Langkah untuk melihat ide yang lebih akurat.",
+                        check: "Skak! Raja lawan mulai tertekan, jaga inisiatif ini.",
+                        win: "Permainan yang mengesankan! Pemahaman strategimu berkembang pesat."
+                    },
+                    en: {
+                        intro: "Hello, I'm Magnus. Control the center, activate every piece, and keep your endgame structure clean.",
+                        good: "Solid and harmonious move. Your pieces are coordinating nicely.",
+                        brilliant: "Pure positional perfection! A brilliant sacrifice worthy of a World Champion.",
+                        mistake: "Careful with your piece coordination there. Use the Hint button to see a stronger continuation.",
+                        check: "Check! Keep up the pressure on the enemy king.",
+                        win: "Impressive game! Your strategic understanding is getting sharper."
+                    }
+                }
+            },
+            hikaru: {
+                id: {
+                    intro: "Yo! Hikaru di sini! Siap berhitung cepat? Perhatikan taktik garpu, paku, dan keamanan raja. Let's go!",
+                    good: "Nice! Takes, takes, takes—kalkulasi yang bersih dan cepat!",
+                    brilliant: "BOOM! Takes, takes, dan skakmat di cakrawala! Kombinasi taktis yang gila!",
+                    mistake: "Whoa, tunggu dulu! Kamu melewatkan taktik lawan di sini. Coba cek saran langkah terbaik!",
+                    check: "Skak! Tempo cepat, jangan beri lawan kesempatan bernapas!",
+                    win: "GGs! Kalkulasi taktikmu tajam sekali hari ini!"
+                },
+                en: {
+                    intro: "Yo! Hikaru here! Ready for sharp tactics? Watch out for forks, pins, and king safety. Let's go!",
+                    good: "Nice! Takes, takes, takes—clean and fast calculation!",
+                    brilliant: "BOOM! Takes, takes, and checkmate on the horizon! Insane tactical vision!",
+                    mistake: "Whoa, hold on! You missed a tactical shot here. Check the best move hint!",
+                    check: "Check! Fast tempo, don't let the opponent breathe!",
+                    win: "GGs! Your tactical calculation was super sharp today!"
+                },
+                id: 'hikaru',
+                name: 'Hikaru Nakamura',
+                rating: '2802',
+                badge: 'Blitz King',
+                accentColor: '#fbbf24',
+                pitch: 1.08,
+                rate: 1.14,
+                avatarSVG: `
+                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                        <defs>
+                            <linearGradient id="bgHikaru" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stop-color="#1c1917"/><stop offset="100%" stop-color="#b45309"/>
+                            </linearGradient>
+                        </defs>
+                        <rect width="100" height="100" fill="url(#bgHikaru)"/>
+                        <!-- Kaos / Hoodie Streamer -->
+                        <path d="M16 100 C18 75, 34 69, 50 69 C66 69, 82 75, 84 100 Z" fill="#27272a"/>
+                        <path d="M38 69 L50 83 L62 69" stroke="#fbbf24" stroke-width="2.5" fill="none"/>
+                        <!-- Leher & Wajah -->
+                        <rect x="43" y="56" width="14" height="15" rx="5" fill="#eab68c"/>
+                        <path d="M33 37 C33 23, 67 23, 67 37 C67 54, 59 63, 50 63 C41 63, 33 54, 33 37 Z" fill="#f0be96"/>
+                        <!-- Rambut Hitam Spiky Modern -->
+                        <path d="M31 38 C29 21, 41 13, 51 15 C61 13, 71 21, 69 38 C66 27, 58 24, 50 24 C42 24, 34 27, 31 38 Z" fill="#18181b"/>
+                        <!-- Headphone Streaming -->
+                        <rect x="27" y="32" width="6" height="16" rx="3" fill="#fbbf24"/>
+                        <rect x="67" y="32" width="6" height="16" rx="3" fill="#fbbf24"/>
+                        <path d="M30 33 C30 14, 70 14, 70 33" stroke="#fbbf24" stroke-width="3" fill="none"/>
+                        <!-- Mata Tajam & Jenggot Tipis -->
+                        <circle cx="42" cy="40" r="2.3" fill="#18181b"/>
+                        <circle cx="58" cy="40" r="2.3" fill="#18181b"/>
+                        <path d="M43 53 Q50 58 57 53" stroke="#7c2d12" stroke-width="2.2" fill="none" stroke-linecap="round"/>
+                        <path d="M45 59 Q50 61 55 59" stroke="#27272a" stroke-width="2" fill="none" stroke-linecap="round"/>
+                    </svg>
+                `
+            },
+            gotham: {
+                id: 'gotham',
+                name: 'GothamChess',
+                rating: '2350',
+                badge: 'Chess Teacher',
+                accentColor: '#fb7185',
+                pitch: 1.15,
+                rate: 1.08,
+                avatarSVG: `
+                    <svg viewBox="0 0 100 100" class="w-full h-full">
+                        <defs>
+                            <linearGradient id="bgGotham" x1="0" y1="0" x2="1" y2="1">
+                                <stop offset="0%" stop-color="#18181b"/><stop offset="100%" stop-color="#be123c"/>
+                            </linearGradient>
+                        </defs>
+                        <rect width="100" height="100" fill="url(#bgGotham)"/>
+                        <!-- Sweater Kasual -->
+                        <path d="M18 100 C20 75, 35 69, 50 69 C65 69, 80 75, 82 100 Z" fill="#3f3f46"/>
+                        <!-- Leher & Wajah -->
+                        <rect x="43" y="56" width="14" height="15" rx="5" fill="#f3c6a5"/>
+                        <path d="M34 36 C34 22, 66 22, 66 36 C66 54, 58 63, 50 63 C42 63, 34 54, 34 36 Z" fill="#f7cfb2"/>
+                        <!-- Rambut Gelap Bergelombang -->
+                        <path d="M32 36 C31 19, 43 13, 52 15 C62 14, 69 22, 68 36 C65 26, 57 23, 49 24 C41 25, 35 28, 32 36 Z" fill="#27272a"/>
+                        <!-- Kacamata Ikonik GothamChess -->
+                        <rect x="36" y="35" width="12" height="9" rx="2.5" fill="rgba(255,255,255,0.15)" stroke="#18181b" stroke-width="2.2"/>
+                        <rect x="52" y="35" width="12" height="9" rx="2.5" fill="rgba(255,255,255,0.15)" stroke="#18181b" stroke-width="2.2"/>
+                        <line x1="48" y1="39" x2="52" y2="39" stroke="#18181b" stroke-width="2.2"/>
+                        <circle cx="42" cy="39.5" r="1.9" fill="#18181b"/>
+                        <circle cx="58" cy="39.5" r="1.9" fill="#18181b"/>
+                        <!-- Ekspresi Antusias -->
+                        <path d="M43 52 Q50 59 57 52" stroke="#881337" stroke-width="2.3" fill="none" stroke-linecap="round"/>
+                        <!-- Ikon Benteng (THE ROOK!) -->
+                        <path d="M74 24 H86 V21 H84 V17 H86 V14 H83 V16 H81 V14 H79 V16 H77 V14 H74 V17 H76 V21 H74 Z" fill="#fda4af"/>
+                    </svg>
+                `,
+                lines: {
+                    id: {
+                        intro: "Selamat datang di kelas GothamChess! Ingat 3 aturan emas: kuasai pusat, keluarkan kuda dan gajah, lalu rokade!",
+                        good: "Bagus sekali! Langkah fundamental yang rapi dan tidak memberi gratisan ke lawan.",
+                        brilliant: "DAN DIA MENGORBANKAN... BENTENGNYAAA! THE ROOOOK!! Langkah jenius mutlak!",
+                        mistake: "Aduh, jangan biarkan bidakmu tergantung gratis! Klik Saran Langkah untuk melihat penyelamatan terbaik.",
+                        check: "Skak! Raja lawan panik sekarang!",
+                        win: "Luar biasa! Kamu bermain seperti calon Grandmaster sejati!"
+                    },
+                    en: {
+                        intro: "Welcome to GothamChess Academy! Remember the golden rules: control the center, develop knights and bishops, and castle!",
+                        good: "Great job! Clean fundamental chess without hanging any free pieces.",
+                        brilliant: "AND HE SACRIFICES... THE ROOOOOK!! Absolute tactical brilliance!",
+                        mistake: "Oh no, watch out for hanging pieces! Click the Hint button to see the best move.",
+                        check: "Check! The enemy king is in big trouble now!",
+                        win: "Amazing! You played like a true future Grandmaster!"
+                    }
+                }
+            }
+        };
+
+        // Kurikulum Posisi Awal untuk Mode Belajar Catur
+        const ACADEMY_LESSONS = {
+            opening: {
+                idName: '1. Prinsip Pembukaan & Kontrol Pusat',
+                enName: '1. Opening Principles & Center Control',
+                board: createInitialBoard,
+                turn: 'w',
+                hintTextId: 'Fokus: Majukan pion pusat (e4/d4), kembangkan Kuda & Gajah sebelum Menteri, lalu segera Rokade.'
+            },
+            tactics: {
+                idName: '2. Taktik Garpu (Fork) & Paku (Pin)',
+                enName: '2. Tactical Forks & Pins',
+                board: () => [
+                    ['bR', null, 'bB', 'bQ', 'bK', null, null, 'bR'],
+                    ['bP', 'bP', 'bP', null, null, 'bP', 'bP', 'bP'],
+                    [null, null, 'bN', null, null, 'bN', null, null],
+                    [null, null, null, 'bP', 'bP', null, null, null],
+                    [null, null, 'wB', null, 'wP', null, null, null],
+                    [null, null, null, null, null, 'wN', null, null],
+                    ['wP', 'wP', 'wP', 'wP', null, 'wP', 'wP', 'wP'],
+                    ['wR', 'wN', 'wB', 'wQ', 'wK', null, null, 'wR']
+                ],
+                turn: 'w',
+                hintTextId: 'Fokus: Gunakan Kuda (Ng5/Nd5) atau Gajah (Bb5) untuk mengancam dua target sekaligus!'
+            },
+            sacrifice: {
+                idName: '3. Pengorbanan Brilian & Skakmat',
+                enName: '3. Brilliant Sacrifice & Checkmate',
+                board: () => [
+                    ['bR', null, null, 'bQ', null, 'bR', 'bK', null],
+                    ['bP', 'bP', 'bB', null, null, 'bP', 'bP', 'bP'],
+                    [null, null, 'bN', null, 'bP', null, null, null],
+                    [null, null, null, null, null, null, 'wN', null],
+                    [null, null, 'wB', null, 'wP', null, null, null],
+                    [null, null, null, null, null, null, null, 'wQ'],
+                    ['wP', 'wP', 'wP', null, null, 'wP', 'wP', 'wP'],
+                    ['wR', null, null, null, null, 'wR', 'wK', null]
+                ],
+                turn: 'w',
+                hintTextId: 'Fokus: Raja Hitam di g8 minim penjagaan! Cari serangan ke petak h7 atau pengorbanan perwira.'
+            },
+            sparring: {
+                idName: '4. Sparring Terbimbing Penuh',
+                enName: '4. Full Guided Sparring',
+                board: createInitialBoard,
+                turn: 'w',
+                hintTextId: 'Fokus: Pertandingan penuh melawan Coach dengan komentar langsung & bantuan saran langkah kapan saja.'
+            }
         };
 
         const BOARD_THEMES = {
@@ -1062,10 +1420,11 @@
 
         /**
          * ============================================================================
-         * 2. AUDIO SINTETIS WEB AUDIO API (DENGAN KONTROL VOLUME & EFEK BRILLIANT)
+         * 2. AUDIO SINTETIS WEB AUDIO API + VOICE LINES COACH (WEB SPEECH API)
          * ============================================================================
          */
         let audioCtx = null;
+        let lastSpokenCoachText = '';
 
         function playSound(type) {
             if (userPrefs.muted || userPrefs.volume <= 0) return;
@@ -1116,7 +1475,6 @@
                     tone('sine', 580, 580, now, 0.09, 0.25);
                     tone('sine', 780, 760, now + 0.09, 0.18, 0.28);
                 } else if (type === 'brilliant') {
-                    // Arpeggio kristal megah saat langkah Brilliant (!!)
                     tone('sine', 523.25, 523.25, now, 0.18, 0.22);
                     tone('sine', 659.25, 659.25, now + 0.065, 0.18, 0.24);
                     tone('sine', 783.99, 783.99, now + 0.13, 0.22, 0.26);
@@ -1128,11 +1486,68 @@
                 } else if (type === 'blunder') {
                     tone('sawtooth', 195, 115, now, 0.18, 0.22);
                     tone('sawtooth', 145, 75, now + 0.14, 0.26, 0.24);
+                } else if (type === 'coach_chime') {
+                    tone('sine', 392.00, 392.00, now, 0.09, 0.14);
+                    tone('sine', 523.25, 587.33, now + 0.07, 0.14, 0.16);
                 } else if (type === 'gameover') {
                     tone('triangle', 440, 440, now, 0.12, 0.22);
                     tone('triangle', 554.37, 554.37, now + 0.12, 0.12, 0.22);
                     tone('triangle', 659.25, 659.25, now + 0.24, 0.14, 0.24);
                     tone('triangle', 880, 880, now + 0.38, 0.35, 0.26);
+                }
+            } catch (e) {}
+        }
+
+        function speakCoachLine(coachKey, categoryKey) {
+            const coach = COACH_PROFILES[coachKey] || COACH_PROFILES.magnus;
+            const langLines = coach.lines[currentLang] || coach.lines.id;
+            const lineText = langLines[categoryKey] || langLines.intro;
+            lastSpokenCoachText = lineText;
+
+            const speechEl = document.getElementById('stageCoachSpeechText');
+            const portraitEl = document.getElementById('stageCoachPortrait');
+            if (speechEl) speechEl.textContent = `"${lineText}"`;
+
+            if (portraitEl) {
+                portraitEl.classList.add('coach-speaking-ring');
+                setTimeout(() => portraitEl.classList.remove('coach-speaking-ring'), 2400);
+            }
+
+            if (userPrefs.muted || userPrefs.volume <= 0) return;
+
+            playSound('coach_chime');
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(lineText);
+                    utter.lang = currentLang === 'id' ? 'id-ID' : 'en-US';
+                    utter.pitch = coach.pitch || 1.0;
+                    utter.rate = coach.rate || 1.0;
+                    utter.volume = Math.max(0.1, Math.min(1, userPrefs.volume / 100));
+                    window.speechSynthesis.speak(utter);
+                }
+            } catch (e) {}
+        }
+
+        function replayCurrentCoachVoice() {
+            const coach = COACH_PROFILES[selectedCoach] || COACH_PROFILES.magnus;
+            const text = lastSpokenCoachText || coach.lines[currentLang].intro;
+            const portraitEl = document.getElementById('stageCoachPortrait');
+            if (portraitEl) {
+                portraitEl.classList.add('coach-speaking-ring');
+                setTimeout(() => portraitEl.classList.remove('coach-speaking-ring'), 2200);
+            }
+            if (userPrefs.muted || userPrefs.volume <= 0) return;
+            playSound('coach_chime');
+            try {
+                if ('speechSynthesis' in window) {
+                    window.speechSynthesis.cancel();
+                    const utter = new SpeechSynthesisUtterance(text);
+                    utter.lang = currentLang === 'id' ? 'id-ID' : 'en-US';
+                    utter.pitch = coach.pitch || 1.0;
+                    utter.rate = coach.rate || 1.0;
+                    utter.volume = Math.max(0.1, Math.min(1, userPrefs.volume / 100));
+                    window.speechSynthesis.speak(utter);
                 }
             } catch (e) {}
         }
@@ -1158,13 +1573,15 @@
          */
         const I18N = {
             id: {
-                lobbySubtitle: 'Pilih mode, atur papan & bidak, atau tonton replay analisismu',
+                lobbySubtitle: 'Pilih mode, belajar bersama Grandmaster, atau tonton replay analisismu',
                 chooseModeTitle: 'Pilih Mode Permainan',
-                chooseModeDesc: 'Semua mode klasik & tanpa batas aturan tersedia di sini',
+                chooseModeDesc: 'Lawan Bot, Belajar dengan Coach Terkenal, atau Main Berdua',
                 tabAI: 'vs Computer',
-                tabAISub: '4 Tingkat Kesulitan AI',
+                tabAISub: '4 Tingkat Kesulitan',
+                tabLearn: 'Belajar Catur',
+                tabLearnSub: 'Magnus, Hikaru, Gotham',
                 tabPvP: 'Local Play',
-                tabPvPSub: 'Offline Multiplayer (1 Layar)',
+                tabPvPSub: '2 Pemain (1 Layar)',
                 selectBotLabel: 'Tingkat Kesulitan Bot',
                 descEasy: 'Santai & ramah untuk pemula.',
                 descMedium: 'Pemain klub rata-rata yang seimbang.',
@@ -1179,6 +1596,7 @@
                 autoFlipTitle: 'Putar Papan Otomatis (Auto-Flip)',
                 autoFlipDesc: 'Balik arah papan secara otomatis saat berganti giliran di 1 HP/layar',
                 startGameBtn: 'Mulai Bermain',
+                startAcademyBtn: 'Mulai Sesi Belajar',
                 historyTitle: 'Riwayat Pertandingan Terakhir',
                 historySub: 'Menyimpan maksimal 5 game terakhir beserta analisis langkah untuk Replay',
                 clearAll: 'Hapus Semua',
@@ -1189,9 +1607,9 @@
                 boardThemeLabel: 'Tema Papan Catur',
                 pieceThemeLabel: 'Tema Bidak Catur',
                 settingsTitle: 'Pengaturan Game',
-                volumeLabel: 'Volume Efek Suara',
-                animToggleTitle: 'Efek Motion & Gelombang Brilliant',
-                animToggleDesc: 'Goyangan bidak halus & riak papan saat langkah brilian',
+                volumeLabel: 'Volume Efek Suara & Voice',
+                animToggleTitle: 'Efek Bidak Aktif & Gelombang Brilliant',
+                animToggleDesc: 'Goyangan bidak yang berjalan & riak papan saat langkah brilian',
                 evalBarTitle: 'Tampilkan Evaluation Bar',
                 evalBarDesc: 'Indikator keunggulan posisi di samping papan',
                 testSound: 'Tes Suara',
@@ -1218,6 +1636,7 @@
                 replayBtn: 'Analisis & Replay Game',
                 rematchBtn: 'Main Lagi',
                 lobbyBtn: 'Ke Lobby',
+                coachHintBtn: 'Minta Saran Langkah',
                 analystLabels: {
                     brilliant:  { name: 'Brilliant!!', desc: 'Pengorbanan luar biasa atau kombinasi taktis mematikan!' },
                     great:      { name: 'Great Move!', desc: 'Langkah sangat kuat yang menjaga atau mengubah keunggulan posisi.' },
@@ -1230,13 +1649,15 @@
                 }
             },
             en: {
-                lobbySubtitle: 'Choose a mode, customize board & pieces, or watch match replays',
+                lobbySubtitle: 'Choose a mode, train with famous Grandmasters, or watch match replays',
                 chooseModeTitle: 'Select Game Mode',
-                chooseModeDesc: 'All classic & free-rule modes available in one place',
+                chooseModeDesc: 'Play vs Bot, Learn with Famous Coaches, or Local 2-Player',
                 tabAI: 'vs Computer',
-                tabAISub: '4 AI Difficulty Levels',
+                tabAISub: '4 Difficulty Levels',
+                tabLearn: 'Chess Academy',
+                tabLearnSub: 'Magnus, Hikaru, Gotham',
                 tabPvP: 'Local Play',
-                tabPvPSub: 'Offline Multiplayer (1 Screen)',
+                tabPvPSub: '2 Players (1 Screen)',
                 selectBotLabel: 'Bot Difficulty Level',
                 descEasy: 'Casual & beginner friendly.',
                 descMedium: 'Balanced club-level opponent.',
@@ -1251,6 +1672,7 @@
                 autoFlipTitle: 'Auto-Flip Board',
                 autoFlipDesc: 'Automatically rotate the board on each turn on 1 screen',
                 startGameBtn: 'Start Match',
+                startAcademyBtn: 'Start Coaching Session',
                 historyTitle: 'Recent Match History',
                 historySub: 'Stores up to 5 latest matches with full move analysis for Replay',
                 clearAll: 'Clear All',
@@ -1261,9 +1683,9 @@
                 boardThemeLabel: 'Chessboard Theme',
                 pieceThemeLabel: 'Piece Set Theme',
                 settingsTitle: 'Game Settings',
-                volumeLabel: 'Sound Effects Volume',
-                animToggleTitle: 'Motion & Brilliant Wave FX',
-                animToggleDesc: 'Smooth piece wobble & board ripple on brilliant moves',
+                volumeLabel: 'Sound Effects & Voice Volume',
+                animToggleTitle: 'Active Piece & Brilliant Wave FX',
+                animToggleDesc: 'Wobble only on moved pieces & board ripple on brilliant moves',
                 evalBarTitle: 'Show Evaluation Bar',
                 evalBarDesc: 'Position advantage bar beside the board',
                 testSound: 'Test Sound',
@@ -1290,6 +1712,7 @@
                 replayBtn: 'Analyze & Replay Game',
                 rematchBtn: 'Play Again',
                 lobbyBtn: 'Back to Lobby',
+                coachHintBtn: 'Get Move Hint',
                 analystLabels: {
                     brilliant:  { name: 'Brilliant!!', desc: 'Exceptional sacrifice or winning tactical combination!' },
                     great:      { name: 'Great Move!', desc: 'Strong move that secures or shifts the advantage.' },
@@ -1309,10 +1732,12 @@
          * ============================================================================
          */
         let lobbyConfig = {
-            gameMode: 'ai',        // 'ai' | 'pvp'
+            gameMode: 'ai',        // 'ai' | 'learn' | 'pvp'
             difficulty: 'medium',  // 'easy' | 'medium' | 'hard' | 'impossible'
             playerColor: 'w',      // 'w' | 'b'
-            pvpVariant: 'standard' // 'standard' | 'suspicious'
+            pvpVariant: 'standard',// 'standard' | 'suspicious'
+            coach: 'magnus',       // 'magnus' | 'hikaru' | 'gotham'
+            lesson: 'opening'      // 'opening' | 'tactics' | 'sacrifice' | 'sparring'
         };
 
         function loadSavedPreferences() {
@@ -1327,7 +1752,11 @@
                 }
             } catch (e) {}
 
-            // Terapkan ke kontrol UI Lobby
+            // Render Potret Karakter Coach di Lobby
+            document.getElementById('lobbyAvatarMagnus').innerHTML = COACH_PROFILES.magnus.avatarSVG;
+            document.getElementById('lobbyAvatarHikaru').innerHTML = COACH_PROFILES.hikaru.avatarSVG;
+            document.getElementById('lobbyAvatarGotham').innerHTML = COACH_PROFILES.gotham.avatarSVG;
+
             const volSlider = document.getElementById('lobbyVolumeSlider');
             if (volSlider) volSlider.value = userPrefs.volume;
             document.getElementById('volumeValueText').textContent = userPrefs.muted ? '0%' : `${userPrefs.volume}%`;
@@ -1356,9 +1785,7 @@
 
         function setMasterVolume(val) {
             userPrefs.volume = parseInt(val, 10);
-            if (userPrefs.volume > 0 && userPrefs.muted) {
-                userPrefs.muted = false;
-            }
+            if (userPrefs.volume > 0 && userPrefs.muted) userPrefs.muted = false;
             document.getElementById('volumeValueText').textContent = userPrefs.muted ? '0%' : `${userPrefs.volume}%`;
             updateMuteIcons();
             savePreferences();
@@ -1461,21 +1888,39 @@
         function selectLobbyCategory(mode) {
             lobbyConfig.gameMode = mode;
             const tabAI = document.getElementById('lobbyTabAI');
+            const tabLearn = document.getElementById('lobbyTabLearn');
             const tabPvP = document.getElementById('lobbyTabPvP');
-            const aiSec = document.getElementById('lobbyAISection');
-            const pvpSec = document.getElementById('lobbyPvPSection');
+
+            const inactiveClass = 'p-3 rounded-xl border-2 border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition flex items-center gap-2.5';
+            tabAI.className = inactiveClass;
+            tabLearn.className = inactiveClass;
+            tabPvP.className = inactiveClass;
+
+            document.getElementById('lobbyAISection').classList.add('hidden');
+            document.getElementById('lobbyLearnSection').classList.add('hidden');
+            document.getElementById('lobbyPvPSection').classList.add('hidden');
+
+            const t = I18N[currentLang];
+            const startBtn = document.getElementById('btnStartLobbyAction');
+            const startTxt = document.getElementById('txtStartGameBtn');
 
             if (mode === 'ai') {
-                tabAI.className = 'p-3.5 rounded-xl border-2 border-[#81b64c] bg-[#302e2b] text-left transition flex items-center gap-3 shadow-md';
-                tabPvP.className = 'p-3.5 rounded-xl border-2 border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition flex items-center gap-3';
-                aiSec.classList.remove('hidden');
-                pvpSec.classList.add('hidden');
+                tabAI.className = 'p-3 rounded-xl border-2 border-[#81b64c] bg-[#302e2b] text-left transition flex items-center gap-2.5 shadow-md';
+                document.getElementById('lobbyAISection').classList.remove('hidden');
+                startBtn.className = 'mt-5 w-full py-3.5 px-5 bg-[#81b64c] hover:bg-[#95c95f] active:scale-[0.99] text-white font-display font-extrabold text-base rounded-xl shadow-lg shadow-[#81b64c]/20 transition flex items-center justify-center gap-2.5 cursor-pointer';
+                startTxt.textContent = t.startGameBtn;
+            } else if (mode === 'learn') {
+                tabLearn.className = 'p-3 rounded-xl border-2 border-sky-400 bg-[#302e2b] text-left transition flex items-center gap-2.5 shadow-md';
+                document.getElementById('lobbyLearnSection').classList.remove('hidden');
+                startBtn.className = 'mt-5 w-full py-3.5 px-5 bg-sky-600 hover:bg-sky-500 active:scale-[0.99] text-white font-display font-extrabold text-base rounded-xl shadow-lg shadow-sky-600/25 transition flex items-center justify-center gap-2.5 cursor-pointer';
+                startTxt.textContent = t.startAcademyBtn;
             } else {
-                tabPvP.className = 'p-3.5 rounded-xl border-2 border-[#81b64c] bg-[#302e2b] text-left transition flex items-center gap-3 shadow-md';
-                tabAI.className = 'p-3.5 rounded-xl border-2 border-[#3c3934] bg-[#211f1c] hover:border-gray-500 text-left transition flex items-center gap-3';
-                pvpSec.classList.remove('hidden');
-                aiSec.classList.add('hidden');
+                tabPvP.className = 'p-3 rounded-xl border-2 border-[#81b64c] bg-[#302e2b] text-left transition flex items-center gap-2.5 shadow-md';
+                document.getElementById('lobbyPvPSection').classList.remove('hidden');
+                startBtn.className = 'mt-5 w-full py-3.5 px-5 bg-[#81b64c] hover:bg-[#95c95f] active:scale-[0.99] text-white font-display font-extrabold text-base rounded-xl shadow-lg shadow-[#81b64c]/20 transition flex items-center justify-center gap-2.5 cursor-pointer';
+                startTxt.textContent = t.startGameBtn;
             }
+
             updateSelectedModePill();
             playSound('click');
         }
@@ -1490,6 +1935,37 @@
             if (active) {
                 active.classList.remove('border', 'border-[#3c3934]', 'bg-[#211f1c]');
                 active.classList.add('border-2', diff === 'impossible' ? 'border-purple-400' : 'border-[#81b64c]', 'bg-[#32302c]');
+            }
+            updateSelectedModePill();
+            playSound('click');
+        }
+
+        function selectLobbyCoach(coachKey) {
+            lobbyConfig.coach = coachKey;
+            document.querySelectorAll('.lobby-coach-card').forEach(card => {
+                card.classList.remove('border-2', 'border-sky-400', 'border-amber-400', 'border-rose-400', 'bg-[#32302c]');
+                card.classList.add('border', 'border-[#3c3934]', 'bg-[#211f1c]');
+            });
+            const borderMap = { magnus: 'border-sky-400', hikaru: 'border-amber-400', gotham: 'border-rose-400' };
+            const active = document.getElementById(`lobby-coach-${coachKey}`);
+            if (active) {
+                active.classList.remove('border', 'border-[#3c3934]', 'bg-[#211f1c]');
+                active.classList.add('border-2', borderMap[coachKey] || 'border-sky-400', 'bg-[#32302c]');
+            }
+            updateSelectedModePill();
+            playSound('click');
+        }
+
+        function selectLobbyLesson(lessonKey) {
+            lobbyConfig.lesson = lessonKey;
+            document.querySelectorAll('.lobby-lesson-card').forEach(card => {
+                card.classList.remove('border-2', 'border-sky-400', 'bg-[#32302c]');
+                card.classList.add('border', 'border-[#3c3934]', 'bg-[#211f1c]');
+            });
+            const active = document.getElementById(`lobby-lesson-${lessonKey}`);
+            if (active) {
+                active.classList.remove('border', 'border-[#3c3934]', 'bg-[#211f1c]');
+                active.classList.add('border-2', 'border-sky-400', 'bg-[#32302c]');
             }
             updateSelectedModePill();
             playSound('click');
@@ -1532,9 +2008,15 @@
                 const diffName = lobbyConfig.difficulty.charAt(0).toUpperCase() + lobbyConfig.difficulty.slice(1);
                 const sideName = lobbyConfig.playerColor === 'w' ? (currentLang === 'id' ? 'Putih' : 'White') : (currentLang === 'id' ? 'Hitam' : 'Black');
                 pill.textContent = `vs Computer • ${diffName} (${sideName})`;
+                pill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-[#81b64c]/20 text-[#95c95f] border border-[#81b64c]/40';
+            } else if (lobbyConfig.gameMode === 'learn') {
+                const coachName = COACH_PROFILES[lobbyConfig.coach].name;
+                pill.textContent = `Belajar Catur • Coach ${coachName}`;
+                pill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-sky-500/20 text-sky-300 border border-sky-400/40';
             } else {
                 const varName = lobbyConfig.pvpVariant === 'suspicious' ? 'Suspicious (Free)' : 'Standard 1v1';
                 pill.textContent = `Local Play • ${varName}`;
+                pill.className = 'text-xs font-bold px-2.5 py-1 rounded-full bg-[#81b64c]/20 text-[#95c95f] border border-[#81b64c]/40';
             }
         }
 
@@ -1558,6 +2040,8 @@
             document.getElementById('txtChooseModeDesc').textContent = t.chooseModeDesc;
             document.getElementById('txtTabAI').textContent = t.tabAI;
             document.getElementById('txtTabAISub').textContent = t.tabAISub;
+            document.getElementById('txtTabLearn').textContent = t.tabLearn;
+            document.getElementById('txtTabLearnSub').textContent = t.tabLearnSub;
             document.getElementById('txtTabPvP').textContent = t.tabPvP;
             document.getElementById('txtTabPvPSub').textContent = t.tabPvPSub;
             document.getElementById('txtSelectBotLabel').textContent = t.selectBotLabel;
@@ -1573,7 +2057,7 @@
             document.getElementById('lobby-desc-suspicious').textContent = t.pvpSuspiciousDesc;
             document.getElementById('txtAutoFlipTitle').textContent = t.autoFlipTitle;
             document.getElementById('txtAutoFlipDesc').textContent = t.autoFlipDesc;
-            document.getElementById('txtStartGameBtn').textContent = t.startGameBtn;
+            document.getElementById('txtStartGameBtn').textContent = lobbyConfig.gameMode === 'learn' ? t.startAcademyBtn : t.startGameBtn;
             document.getElementById('txtHistoryTitle').querySelector('span').textContent = t.historyTitle;
             document.getElementById('txtHistorySub').textContent = t.historySub;
             document.getElementById('btnClearAllHistory').textContent = t.clearAll;
@@ -1592,6 +2076,7 @@
             document.getElementById('modalBtnReplay').textContent = t.replayBtn;
             document.getElementById('modalBtnRematch').textContent = t.rematchBtn;
             document.getElementById('modalBtnLobby').textContent = t.lobbyBtn;
+            document.getElementById('txtCoachHintBtn').textContent = t.coachHintBtn;
 
             updateSelectedModePill();
             renderLobbyHistory();
@@ -1599,7 +2084,7 @@
             if (!silent) playSound('click');
         }
 
-        // Manajemen Riwayat 5 Pertandingan Terakhir
+        // Riwayat 5 Pertandingan Terakhir
         function getSavedMatches() {
             try {
                 const raw = localStorage.getItem(STORAGE_KEY_HISTORY);
@@ -1733,11 +2218,14 @@
 
         // State Permainan Aktif
         let board = [];
+        let initialMatchBoard = null;
         let turn = 'w';
         let gameMode = 'ai';
         let difficulty = 'medium';
         let playerColor = 'w';
         let pvpVariant = 'standard';
+        let selectedCoach = 'magnus';
+        let selectedLesson = 'opening';
         let isFlipped = false;
         let selectedSquare = null;
         let legalMovesForSelected = [];
@@ -1752,16 +2240,17 @@
         let isBotThinking = false;
         let currentEvalScore = 0;
         let matchSavedFlag = false;
+        let activeCoachHintMove = null;
 
         // State Replay
         let isReplayMode = false;
-        let replayStepIndex = -1; // -1 = posisi awal sebelum langkah 1
+        let replayStepIndex = -1;
         let replayMovesData = [];
         let replayMetaInfo = null;
         let replayAutoTimer = null;
         let showReplayBestHighlight = false;
 
-        // Layer Bidak Persisten (GPU-Accelerated)
+        // Layer Bidak Persisten (Isolasi Ketat: Hanya Bidak yang Bergerak yang Beranimasi)
         let pieceNodes = []; // [{ id, key, r, c, el }]
         let nextPieceId = 1;
         let piecesLayerEl = null;
@@ -1800,14 +2289,9 @@
         function getStandardPseudoLegalMoves(b, r, c, epTarget, mFlags, includeCastling = true) {
             const piece = b[r][c];
             if (!piece) return [];
-            const color = piece[0];
-            const type = piece[1];
-            const enemy = color === 'w' ? 'b' : 'w';
+            const color = piece[0], type = piece[1], enemy = color === 'w' ? 'b' : 'w';
             const moves = [];
-
-            const addMove = (toR, toC, extra = {}) => {
-                moves.push({ from: { r, c }, to: { r: toR, c: toC }, ...extra });
-            };
+            const addMove = (toR, toC, extra = {}) => moves.push({ from: { r, c }, to: { r: toR, c: toC }, ...extra });
 
             if (type === 'P') {
                 const dir = color === 'w' ? -1 : 1;
@@ -1826,8 +2310,7 @@
                 }
 
                 for (const dc of [-1, 1]) {
-                    const nr = r + dir;
-                    const nc = c + dc;
+                    const nr = r + dir, nc = c + dc;
                     if (!inBounds(nr, nc)) continue;
                     const target = b[nr][nc];
                     if (target && getPieceColor(target) === enemy) {
@@ -2116,7 +2599,7 @@
         }
 
         /**
-         * Analisis Kualitas Langkah Lengkap (Untuk Kedua Warna: Putih & Hitam)
+         * Analisis Kualitas Langkah Lengkap
          */
         function evaluateSingleMove(boardBefore, moverColor, move, boardAfter, epBefore, flagsBefore) {
             const evalAfterRaw = minimax(boardAfter, 1, -Infinity, Infinity, moverColor !== 'w', null, flagsBefore);
@@ -2220,14 +2703,16 @@
 
         /**
          * ============================================================================
-         * 6. NAVIGASI LOBBY <-> IN-GAME <-> REPLAY
+         * 6. NAVIGASI LOBBY <-> IN-GAME / ACADEMY <-> REPLAY
          * ============================================================================
          */
         function startMatchFromLobby() {
             gameMode = lobbyConfig.gameMode;
             difficulty = lobbyConfig.difficulty;
-            playerColor = lobbyConfig.playerColor;
+            playerColor = gameMode === 'learn' ? 'w' : lobbyConfig.playerColor;
             pvpVariant = lobbyConfig.pvpVariant;
+            selectedCoach = lobbyConfig.coach;
+            selectedLesson = lobbyConfig.lesson;
 
             isReplayMode = false;
             stopReplayAutoPlay();
@@ -2238,26 +2723,50 @@
             document.getElementById('replayActivePill').classList.add('hidden');
             document.getElementById('replayAnalystCard').classList.add('hidden');
             document.getElementById('replayControlsBar').classList.add('hidden');
-            document.getElementById('inGameCleanBanner').classList.remove('hidden');
             document.getElementById('inGameControlsBar').classList.remove('hidden');
 
-            // Tampilkan/Sembunyikan Evaluation Bar sesuai pengaturan Lobby
             document.getElementById('evalBarContainer').classList.toggle('hidden', !userPrefs.showEvalBar);
 
             const modeBadge = document.getElementById('inGameModeBadge');
-            if (gameMode === 'ai') {
+            const academyStage = document.getElementById('academyCoachStage');
+            const cleanBanner = document.getElementById('inGameCleanBanner');
+
+            if (gameMode === 'learn') {
+                const coach = COACH_PROFILES[selectedCoach];
+                const lesson = ACADEMY_LESSONS[selectedLesson];
+                modeBadge.textContent = `Academy • ${coach.name}`;
+                academyStage.classList.remove('hidden');
+                cleanBanner.classList.add('hidden');
+
+                document.getElementById('stageCoachPortrait').innerHTML = coach.avatarSVG;
+                document.getElementById('stageCoachName').textContent = coach.name;
+                document.getElementById('stageCoachTitleBadge').textContent = `${coach.rating} • ${coach.badge}`;
+                document.getElementById('stageLessonBadge').textContent = currentLang === 'id' ? lesson.idName : lesson.enName;
+            } else if (gameMode === 'ai') {
                 const diffLabel = difficulty.charAt(0).toUpperCase() + difficulty.slice(1);
                 modeBadge.textContent = `vs Computer • ${diffLabel}`;
+                academyStage.classList.add('hidden');
+                cleanBanner.classList.remove('hidden');
             } else {
                 modeBadge.textContent = `Local Play • ${pvpVariant === 'suspicious' ? 'Suspicious' : 'Standard'}`;
+                academyStage.classList.add('hidden');
+                cleanBanner.classList.remove('hidden');
             }
 
             resetMatchInGame();
         }
 
         function resetMatchInGame() {
-            board = createInitialBoard();
-            turn = 'w';
+            if (gameMode === 'learn') {
+                const lesson = ACADEMY_LESSONS[selectedLesson] || ACADEMY_LESSONS.opening;
+                board = lesson.board();
+                turn = lesson.turn || 'w';
+            } else {
+                board = createInitialBoard();
+                turn = 'w';
+            }
+
+            initialMatchBoard = cloneBoard(board);
             isFlipped = (gameMode === 'ai' && playerColor === 'b');
             selectedSquare = null;
             legalMovesForSelected = [];
@@ -2270,24 +2779,60 @@
             capturedByBlack = [];
             isGameOver = false;
             isBotThinking = false;
-            currentEvalScore = 0;
+            currentEvalScore = evaluateBoard(board);
             matchSavedFlag = false;
+            activeCoachHintMove = null;
 
             document.getElementById('promotionModal').classList.add('hidden');
             document.getElementById('gameOverModal').classList.add('hidden');
             document.getElementById('thinkingIndicator').classList.add('hidden');
             document.getElementById('brilliantLiveIndicator').classList.add('hidden');
 
-            updateEvalBar(0);
+            updateEvalBar(currentEvalScore);
             updatePlayerBarsUI();
             renderBoard({ instantPieces: true });
             renderMoveHistory();
             renderCapturedPieces();
             updateStatusBanner();
 
-            if (gameMode === 'ai' && playerColor === 'b') {
+            if (gameMode === 'learn') {
+                speakCoachLine(selectedCoach, 'intro');
+            } else if (gameMode === 'ai' && playerColor === 'b') {
                 triggerBotMove();
             }
+        }
+
+        function requestCoachHint() {
+            if (gameMode !== 'learn' || isGameOver || isBotThinking || turn !== 'w') return;
+            const legalMoves = getAllLegalMoves(board, 'w', enPassantTarget, movedFlags);
+            if (legalMoves.length === 0) return;
+
+            let bestScore = -Infinity;
+            let bestMove = legalMoves[0];
+            for (const candidate of legalMoves) {
+                const nb = applyMoveToBoard(board, candidate);
+                const sc = minimax(nb, 2, -Infinity, Infinity, false, null, movedFlags);
+                if (sc > bestScore) {
+                    bestScore = sc;
+                    bestMove = candidate;
+                }
+            }
+
+            activeCoachHintMove = { from: { ...bestMove.from }, to: { ...bestMove.to } };
+            const piece = board[bestMove.from.r][bestMove.from.c];
+            const pieceName = getPieceType(piece) === 'P' ? 'Pion' : getPieceType(piece);
+            const fromSq = coordsToAlgebraic(bestMove.from.r, bestMove.from.c);
+            const toSq = coordsToAlgebraic(bestMove.to.r, bestMove.to.c);
+
+            const speechEl = document.getElementById('stageCoachSpeechText');
+            if (speechEl) {
+                speechEl.textContent = currentLang === 'id'
+                    ? `"Coba gerakkan ${pieceName} dari ${fromSq} ke ${toSq}. Itu menjaga inisiatif posisimu!"`
+                    : `"Try moving ${pieceName} from ${fromSq} to ${toSq}. It keeps strong control!"`;
+            }
+
+            playSound('click');
+            renderBoard({ instantPieces: true });
         }
 
         function confirmReturnToLobby() {
@@ -2304,6 +2849,7 @@
 
         function returnToLobbyDirect() {
             stopReplayAutoPlay();
+            if ('speechSynthesis' in window) window.speechSynthesis.cancel();
             isReplayMode = false;
             isBotThinking = false;
             document.getElementById('confirmLobbyModal').classList.add('hidden');
@@ -2316,7 +2862,7 @@
 
         /**
          * ============================================================================
-         * 7. RENDERING PAPAN, MOTION BIDAK HALUS + WOBBLE, & EFEK GELOMBANG BRILLIANT
+         * 7. RENDERING PAPAN & ISOLASI MOTION BIDAK (HANYA BIDAK AKTIF YANG BERGERAK)
          * ============================================================================
          */
         function triggerBoardBrilliantWave(originR, originC) {
@@ -2356,8 +2902,10 @@
 
             const matchedNodeIds = new Set();
             const matchedTargetIdx = new Set();
+            const slidingNodeIds = new Set();
+            let landedNode = null;
 
-            // 1. Bidak yang tetap di tempatnya
+            // 1. Cocokkan bidak yang diam di tempatnya (TIDAK diberi efek transisi atau wobble)
             targetPieces.forEach((tp, idx) => {
                 const existing = pieceNodes.find(
                     n => !matchedNodeIds.has(n.id) && n.r === tp.r && n.c === tp.c && n.key === tp.key
@@ -2368,8 +2916,7 @@
                 }
             });
 
-            // 2. Bidak yang baru melangkah -> animasi slide + goyangan (wobble)
-            let landedNode = null;
+            // 2. Cocokkan EKSKLUSIF bidak yang baru dijalankan (oleh Pemain maupun Bot)
             if (animateMove && !instantPieces) {
                 const movedTargetIdx = targetPieces.findIndex(
                     (tp, idx) => !matchedTargetIdx.has(idx) && tp.r === animateMove.to.r && tp.c === animateMove.to.c
@@ -2382,6 +2929,7 @@
                     const tp = targetPieces[movedTargetIdx];
                     matchedNodeIds.add(movedNode.id);
                     matchedTargetIdx.add(movedTargetIdx);
+                    slidingNodeIds.add(movedNode.id);
                     movedNode.r = tp.r;
                     movedNode.c = tp.c;
                     landedNode = movedNode;
@@ -2392,7 +2940,7 @@
                     }
                 }
 
-                // Rokade: ikut geser bidak partner
+                // Jika Rokade: benteng partner juga ikut meluncur
                 if (animateMove.isCastle && animateMove.castlePartnerFrom !== undefined) {
                     const row = animateMove.from.r;
                     const partnerTargetIdx = targetPieces.findIndex(
@@ -2404,6 +2952,7 @@
                     if (partnerTargetIdx !== -1 && partnerNode) {
                         matchedNodeIds.add(partnerNode.id);
                         matchedTargetIdx.add(partnerTargetIdx);
+                        slidingNodeIds.add(partnerNode.id);
                         partnerNode.r = row;
                         partnerNode.c = animateMove.castlePartnerTo;
                     }
@@ -2419,11 +2968,11 @@
                 return true;
             });
 
-            // 4. Buat node baru untuk bidak yang belum ada
+            // 4. Buat node statis untuk bidak baru (misal reset papan / load replay)
             targetPieces.forEach((tp, idx) => {
                 if (!matchedTargetIdx.has(idx)) {
                     const nodeEl = document.createElement('div');
-                    nodeEl.className = 'piece-node instant';
+                    nodeEl.className = 'piece-node';
                     nodeEl.innerHTML = `<div class="piece-inner">${getPieceSVG(tp.key)}</div>`;
                     piecesLayerEl.appendChild(nodeEl);
                     pieceNodes.push({
@@ -2436,25 +2985,25 @@
                 }
             });
 
-            // 5. Terapkan transform GPU translate3d
+            // 5. Terapkan posisi: HANYA node di slidingNodeIds yang memakai class .piece-sliding
             pieceNodes.forEach(n => {
                 const visR = isFlipped ? 7 - n.r : n.r;
                 const visC = isFlipped ? 7 - n.c : n.c;
+                const isMovingNode = slidingNodeIds.has(n.id) && userPrefs.effectsEnabled;
 
-                if (instantPieces || !userPrefs.effectsEnabled) {
-                    n.el.classList.add('instant');
-                }
+                n.el.classList.toggle('piece-sliding', isMovingNode);
                 const isSelected = !isReplayMode && selectedSquare && selectedSquare.r === n.r && selectedSquare.c === n.c;
                 n.el.classList.toggle('selected', Boolean(isSelected));
                 n.el.style.transform = `translate3d(${visC * 100}%, ${visR * 100}%, 0)`;
 
-                if (instantPieces || !userPrefs.effectsEnabled) {
-                    void n.el.offsetWidth;
-                    n.el.classList.remove('instant');
+                if (isMovingNode) {
+                    setTimeout(() => {
+                        if (n.el) n.el.classList.remove('piece-sliding');
+                    }, 280);
                 }
             });
 
-            // Picu goyangan halus (wobble) pada bidak yang baru mendarat
+            // 6. Picu goyangan (wobble) HANYA pada bidak yang baru saja mendarat
             if (landedNode && userPrefs.effectsEnabled) {
                 const inner = landedNode.el.querySelector('.piece-inner');
                 if (inner) {
@@ -2484,7 +3033,9 @@
                     displayLastMove = replayMovesData[replayStepIndex].lastMoveObj;
                     activeAnalysis = replayMovesData[replayStepIndex].analysis;
                 } else {
-                    displayBoard = createInitialBoard();
+                    displayBoard = replayMetaInfo && replayMetaInfo.initialBoard
+                        ? replayMetaInfo.initialBoard
+                        : createInitialBoard();
                     displayLastMove = null;
                 }
             } else if (lastMove && lastMove.analysis) {
@@ -2494,7 +3045,6 @@
             const whiteInCheck = isInCheck(displayBoard, 'w');
             const blackInCheck = isInCheck(displayBoard, 'b');
 
-            // Hapus kotak lama tanpa menghapus piecesLayerEl
             Array.from(boardEl.children).forEach(child => {
                 if (child !== piecesLayerEl) child.remove();
             });
@@ -2510,7 +3060,6 @@
                     sqDiv.dataset.r = r;
                     sqDiv.dataset.c = c;
 
-                    // Highlight langkah terakhir
                     if (displayLastMove && ((displayLastMove.from.r === r && displayLastMove.from.c === c) || (displayLastMove.to.r === r && displayLastMove.to.c === c))) {
                         sqDiv.classList.add(isLight ? 'sq-last-move-light' : 'sq-last-move-dark');
                         if (displayLastMove.isCheat && displayLastMove.to.r === r && displayLastMove.to.c === c) {
@@ -2518,14 +3067,16 @@
                         }
                     }
 
-                    // Highlight Saran Langkah Terbaik di Mode Replay
+                    // Sorotan Saran Langkah (Mode Replay atau Hint Coach Belajar Catur)
                     if (isReplayMode && showReplayBestHighlight && activeAnalysis && activeAnalysis.bestMoveObj) {
                         const bm = activeAnalysis.bestMoveObj;
                         if (bm.from.r === r && bm.from.c === c) sqDiv.classList.add('sq-best-from');
                         else if (bm.to.r === r && bm.to.c === c) sqDiv.classList.add('sq-best-to');
+                    } else if (!isReplayMode && activeCoachHintMove) {
+                        if (activeCoachHintMove.from.r === r && activeCoachHintMove.from.c === c) sqDiv.classList.add('sq-best-from');
+                        else if (activeCoachHintMove.to.r === r && activeCoachHintMove.to.c === c) sqDiv.classList.add('sq-best-to');
                     }
 
-                    // Highlight kotak dipilih saat In-Game
                     if (!isReplayMode && selectedSquare && selectedSquare.r === r && selectedSquare.c === c) {
                         sqDiv.classList.add('sq-selected');
                     }
@@ -2534,7 +3085,6 @@
                     if (piece === 'wK' && whiteInCheck) sqDiv.classList.add('sq-check');
                     if (piece === 'bK' && blackInCheck) sqDiv.classList.add('sq-check');
 
-                    // Koordinat Papan
                     if (colIdx === 0) {
                         const rankLabel = document.createElement('span');
                         rankLabel.className = 'absolute top-0.5 left-1 text-[10px] font-bold leading-none pointer-events-none opacity-85';
@@ -2548,7 +3098,6 @@
                         sqDiv.appendChild(fileLabel);
                     }
 
-                    // Lencana Move Analyst (Muncul saat Replay, atau saat Brilliant di In-Game)
                     if (displayLastMove && activeAnalysis && displayLastMove.to.r === r && displayLastMove.to.c === c) {
                         if (isReplayMode || activeAnalysis.category === 'brilliant') {
                             const badge = document.createElement('div');
@@ -2559,7 +3108,6 @@
                         }
                     }
 
-                    // Tanda Jalan Catur Normal saat In-Game
                     if (!isReplayMode) {
                         const moveOption = legalMovesForSelected.find(m => m.to.r === r && m.to.c === c);
                         if (moveOption) {
@@ -2577,7 +3125,6 @@
 
             syncPiecesLayer(displayBoard, animateMove, instantPieces);
 
-            // Jika langkah terakhir adalah Brilliant (!!), picu efek gelombang papan!
             if (displayLastMove && activeAnalysis && activeAnalysis.category === 'brilliant' && (animateMove || isReplayMode)) {
                 triggerBoardBrilliantWave(displayLastMove.to.r, displayLastMove.to.c);
             }
@@ -2612,12 +3159,12 @@
 
         /**
          * ============================================================================
-         * 8. INTERAKSI PEMAIN, EKSEKUSI LANGKAH & AI BOT
+         * 8. INTERAKSI PEMAIN, EKSEKUSI LANGKAH & AI BOT / COACH
          * ============================================================================
          */
         function handleSquareClick(r, c) {
             if (isReplayMode || isGameOver || isBotThinking) return;
-            if (gameMode === 'ai' && turn !== playerColor) return;
+            if ((gameMode === 'ai' || gameMode === 'learn') && turn !== playerColor) return;
 
             const clickedPiece = board[r][c];
             const actorFreeRule = isFreeRuleActor(turn);
@@ -2627,7 +3174,6 @@
             if (selectedSquare) {
                 const selectedPiece = board[selectedSquare.r][selectedSquare.c];
 
-                // 1. Rokade Bebas pada mode Impossible / Suspicious
                 if (actorFreeRule && selectedPiece === turn + 'K' && selectedSquare.r === homeRow && selectedSquare.c === 4 &&
                     r === homeRow && c !== 4 && clickedPiece && getPieceColor(clickedPiece) === turn) {
                     const allActorMoves = getAllLegalMoves(board, turn, enPassantTarget, movedFlags);
@@ -2640,7 +3186,6 @@
                     }
                 }
 
-                // 2. Langkah normal yang ada di tanda jalan legalMovesForSelected
                 const matchingMoves = legalMovesForSelected.filter(m => m.to.r === r && m.to.c === c);
                 if (matchingMoves.length > 0) {
                     if (matchingMoves[0].promotion) {
@@ -2663,7 +3208,6 @@
                     return;
                 }
 
-                // 3. Kebebasan penuh di mode Impossible & Suspicious
                 if (actorFreeRule && !(selectedSquare.r === r && selectedSquare.c === c)) {
                     const isFriendly = clickedPiece && getPieceColor(clickedPiece) === turn;
                     if (!isFriendly) {
@@ -2725,6 +3269,7 @@
         function executeMove(move) {
             if (isGameOver || isReplayMode) return;
 
+            activeCoachHintMove = null;
             const epBefore = enPassantTarget ? { ...enPassantTarget } : null;
             const flagsBefore = { ...movedFlags };
 
@@ -2762,7 +3307,6 @@
             const moverColor = turn;
             board = applyMoveToBoard(board, move);
 
-            // Evaluasi langkah untuk data Replay & deteksi langkah Brilliant (!!) secara real-time
             const analysisResult = evaluateSingleMove(boardBefore, moverColor, move, board, epBefore, flagsBefore);
             currentEvalScore = analysisResult.evalScore;
             updateEvalBar(currentEvalScore);
@@ -2794,7 +3338,7 @@
                 lastMoveObj: { ...lastMove }
             });
 
-            // Audio Cues & Efek Brilliant
+            // Audio Cues & Voice Line Coach pada Mode Belajar Catur
             const liveBrilliantBadge = document.getElementById('brilliantLiveIndicator');
             if (analysisResult.category === 'brilliant') {
                 playSound('brilliant');
@@ -2808,7 +3352,19 @@
                 else playSound(capturedPiece ? 'capture' : 'move');
             }
 
-            // Auto-flip pada mode Local Play jika diaktifkan di Lobby
+            // Respons Suara & Komentar Coach saat pemain melangkah di Mode Belajar Catur
+            if (gameMode === 'learn' && moverColor === playerColor && !opponentNoMoves) {
+                if (analysisResult.category === 'brilliant') {
+                    speakCoachLine(selectedCoach, 'brilliant');
+                } else if (opponentInCheck) {
+                    speakCoachLine(selectedCoach, 'check');
+                } else if (['mistake', 'blunder'].includes(analysisResult.category)) {
+                    speakCoachLine(selectedCoach, 'mistake');
+                } else if (['great', 'best'].includes(analysisResult.category)) {
+                    speakCoachLine(selectedCoach, 'good');
+                }
+            }
+
             if (gameMode === 'pvp' && userPrefs.autoFlipPvP && !opponentNoMoves) {
                 isFlipped = (turn === 'b');
             }
@@ -2832,11 +3388,14 @@
                     const winnerText = moverColor === 'w' ? t.white : t.black;
                     title = t.checkmateTitle;
                     sub = t.winSub(winnerText);
-                    if (gameMode === 'ai') {
+                    if (gameMode === 'ai' || gameMode === 'learn') {
                         resultType = moverColor === playerColor ? 'win' : 'loss';
                         resultLabel = moverColor === playerColor
                             ? (currentLang === 'id' ? 'Menang' : 'Victory')
                             : (currentLang === 'id' ? 'Kalah' : 'Defeat');
+                        if (gameMode === 'learn' && moverColor === playerColor) {
+                            speakCoachLine(selectedCoach, 'win');
+                        }
                     } else {
                         resultType = 'win';
                         resultLabel = `${winnerText} ${currentLang === 'id' ? 'Menang' : 'Wins'}`;
@@ -2852,7 +3411,7 @@
                 return;
             }
 
-            if (gameMode === 'ai' && turn !== playerColor && !isGameOver) {
+            if ((gameMode === 'ai' || gameMode === 'learn') && turn !== playerColor && !isGameOver) {
                 triggerBotMove();
             }
         }
@@ -2872,9 +3431,14 @@
             };
 
             const brilliantCount = moveHistory.filter(m => m.analysis && m.analysis.category === 'brilliant').length;
-            const modeLabel = gameMode === 'ai'
-                ? `vs Computer (${difficulty.charAt(0).toUpperCase() + difficulty.slice(1)})`
-                : `Local Play (${pvpVariant === 'suspicious' ? 'Suspicious' : 'Standard'})`;
+            let modeLabel = '';
+            if (gameMode === 'learn') {
+                modeLabel = `Academy (${COACH_PROFILES[selectedCoach].name})`;
+            } else if (gameMode === 'ai') {
+                modeLabel = `vs Computer (${difficulty.charAt(0).toUpperCase() + difficulty.slice(1)})`;
+            } else {
+                modeLabel = `Local Play (${pvpVariant === 'suspicious' ? 'Suspicious' : 'Standard'})`;
+            }
 
             const now = new Date();
             const dateStr = now.toLocaleDateString(currentLang === 'id' ? 'id-ID' : 'en-US', {
@@ -2887,7 +3451,9 @@
                 gameMode,
                 difficulty,
                 pvpVariant,
+                selectedCoach,
                 playerColor,
+                initialBoard: initialMatchBoard,
                 resultType,
                 resultLabel,
                 totalMoves: moveHistory.length,
@@ -2906,7 +3472,7 @@
             document.getElementById('thinkingIndicator').classList.remove('hidden');
             updatePlayerBarsUI();
 
-            const delay = difficulty === 'easy' ? 300 : (difficulty === 'medium' ? 400 : 480);
+            const delay = (gameMode === 'learn' || difficulty === 'easy') ? 380 : 450;
 
             setTimeout(() => {
                 if (isGameOver || turn !== botColor || isReplayMode) {
@@ -2924,7 +3490,23 @@
 
                 let chosenMove = null;
 
-                if (difficulty === 'easy') {
+                if (gameMode === 'learn') {
+                    // Gaya bermain coach disesuaikan agar mendidik & tetap menantang secara sehat
+                    let bestScore = isBotMaximizing ? -Infinity : Infinity;
+                    let bestMoves = [];
+                    const noiseRange = selectedCoach === 'gotham' ? 55 : (selectedCoach === 'hikaru' ? 35 : 25);
+                    for (const m of legalMoves) {
+                        const nb = applyMoveToBoard(board, m);
+                        const score = minimax(nb, 1, -Infinity, Infinity, !isBotMaximizing, null, movedFlags) + (Math.random() * noiseRange - noiseRange / 2);
+                        if ((isBotMaximizing && score > bestScore) || (!isBotMaximizing && score < bestScore)) {
+                            bestScore = score;
+                            bestMoves = [m];
+                        } else if (Math.abs(score - bestScore) < 20) {
+                            bestMoves.push(m);
+                        }
+                    }
+                    chosenMove = bestMoves[Math.floor(Math.random() * bestMoves.length)];
+                } else if (difficulty === 'easy') {
                     const captures = legalMoves.filter(m => board[m.to.r][m.to.c]);
                     chosenMove = (captures.length > 0 && Math.random() < 0.35)
                         ? captures[Math.floor(Math.random() * captures.length)]
@@ -2999,7 +3581,7 @@
             if (isReplayMode || isBotThinking || stateSnapshots.length === 0) return;
 
             let stepsBack = 1;
-            if (gameMode === 'ai' && turn === playerColor && stateSnapshots.length >= 2) {
+            if ((gameMode === 'ai' || gameMode === 'learn') && turn === playerColor && stateSnapshots.length >= 2) {
                 stepsBack = 2;
             }
 
@@ -3020,6 +3602,7 @@
                 currentEvalScore = snap.currentEvalScore;
                 selectedSquare = null;
                 legalMovesForSelected = [];
+                activeCoachHintMove = null;
                 isGameOver = false;
 
                 document.getElementById('gameOverModal').classList.add('hidden');
@@ -3053,7 +3636,9 @@
                 gameMode,
                 difficulty,
                 pvpVariant,
+                selectedCoach,
                 playerColor,
+                initialBoard: initialMatchBoard,
                 moves: [...moveHistory]
             });
         }
@@ -3065,7 +3650,9 @@
                 gameMode,
                 difficulty,
                 pvpVariant,
+                selectedCoach,
                 playerColor,
+                initialBoard: initialMatchBoard,
                 moves: [...moveHistory]
             });
         }
@@ -3093,6 +3680,7 @@
             document.getElementById('replayActivePill').classList.remove('hidden');
             document.getElementById('replayAnalystCard').classList.remove('hidden');
             document.getElementById('replayControlsBar').classList.remove('hidden');
+            document.getElementById('academyCoachStage').classList.add('hidden');
             document.getElementById('inGameCleanBanner').classList.add('hidden');
             document.getElementById('inGameControlsBar').classList.add('hidden');
 
@@ -3103,7 +3691,6 @@
         }
 
         function buildReplayStatsSummary() {
-            const t = I18N[currentLang];
             const isFree = (replayMetaInfo.gameMode === 'ai' && replayMetaInfo.difficulty === 'impossible') ||
                            (replayMetaInfo.gameMode === 'pvp' && replayMetaInfo.pvpVariant === 'suspicious');
 
@@ -3210,7 +3797,6 @@
 
             updateEvalBar(an.evalScore);
 
-            // Efek audio & visual sesuai klasifikasi langkah di Replay
             if (an.category === 'brilliant') {
                 playSound('brilliant');
             } else if (an.category === 'great') {
@@ -3288,9 +3874,28 @@
             const activeMode = isReplayMode ? replayMetaInfo.gameMode : gameMode;
             const activeDiff = isReplayMode ? replayMetaInfo.difficulty : difficulty;
             const activePvp = isReplayMode ? replayMetaInfo.pvpVariant : pvpVariant;
+            const activeCoach = isReplayMode ? (replayMetaInfo.selectedCoach || 'magnus') : selectedCoach;
             const activePlayerColor = isReplayMode ? replayMetaInfo.playerColor : playerColor;
 
-            if (activeMode === 'ai') {
+            if (activeMode === 'learn') {
+                const coach = COACH_PROFILES[activeCoach] || COACH_PROFILES.magnus;
+                const userLabel = `${t.you} (${t.white})`;
+                if (!isFlipped) {
+                    topName.textContent = `Coach ${coach.name}`;
+                    topBadge.textContent = coach.rating;
+                    topAvatar.innerHTML = coach.avatarSVG;
+                    bottomName.textContent = userLabel;
+                    bottomBadge.textContent = 'Student';
+                    bottomAvatar.innerHTML = AVATAR_SVGS.user;
+                } else {
+                    topName.textContent = userLabel;
+                    topBadge.textContent = 'Student';
+                    topAvatar.innerHTML = AVATAR_SVGS.user;
+                    bottomName.textContent = `Coach ${coach.name}`;
+                    bottomBadge.textContent = coach.rating;
+                    bottomAvatar.innerHTML = coach.avatarSVG;
+                }
+            } else if (activeMode === 'ai') {
                 const botInfo = {
                     easy:       { name: 'Bot Easy', rating: '400', svg: AVATAR_SVGS.bot },
                     medium:     { name: 'Bot Medium', rating: '1200', svg: AVATAR_SVGS.bot },
@@ -3370,47 +3975,63 @@
             const inCheck = isInCheck(board, turn);
             const turnLabel = turn === 'w' ? t.white : t.black;
 
-            if (inCheck) statusText.innerHTML = `<span class="text-red-400 font-bold">${t.checkWarn(turnLabel)}</span>`;
-            else if (moveHistory.length === 0) statusText.textContent = t.whiteFirst;
-            else statusText.textContent = t.turnMove(turnLabel);
+            if (moveHistory.length === 0) {
+                statusText.textContent = t.whiteFirst;
+                statusText.className = 'font-bold text-gray-100';
+            } else if (inCheck) {
+                statusText.textContent = t.checkWarn(turnLabel);
+                statusText.className = 'font-extrabold text-red-400 animate-pulse';
+            } else {
+                statusText.textContent = t.turnMove(turnLabel);
+                statusText.className = 'font-bold text-gray-100';
+            }
 
-            const blackKings = findKings(board, 'b').length;
-            if (isFreeRuleMode() && blackKings > 1) {
-                kingBadge.textContent = `K ${t.black}: ${blackKings}`;
+            if (isFreeRuleMode()) {
+                const bKings = findKings(board, 'b').length;
+                const wKings = findKings(board, 'w').length;
                 kingBadge.classList.remove('hidden');
-            } else kingBadge.classList.add('hidden');
-
-            const whiteKings = findKings(board, 'w').length;
-            if (isFreeRuleMode() && whiteKings > 1) {
-                whiteKingBadge.textContent = `K ${t.white}: ${whiteKings}`;
                 whiteKingBadge.classList.remove('hidden');
-            } else whiteKingBadge.classList.add('hidden');
+                kingBadge.textContent = `K Hitam: ${bKings}`;
+                whiteKingBadge.textContent = `K Putih: ${wKings}`;
+            } else {
+                kingBadge.classList.add('hidden');
+                whiteKingBadge.classList.add('hidden');
+            }
 
             document.getElementById('undoBtn').disabled = stateSnapshots.length === 0 || isBotThinking;
             document.getElementById('btnWatchReplayEarly').disabled = moveHistory.length === 0 || isBotThinking;
         }
 
         function renderCapturedPieces() {
-            const topCap = document.getElementById('topCaptured');
-            const bottomCap = document.getElementById('bottomCaptured');
-            const sortOrder = { Q: 1, R: 2, B: 3, N: 4, P: 5, K: 0 };
-            const formatList = (arr) => [...arr]
-                .sort((a, b) => (sortOrder[a[1]] || 9) - (sortOrder[b[1]] || 9))
-                .map(p => `<span class="inline-block text-sm leading-none opacity-90">${PIECE_SYMBOLS_SMALL[p] || ''}</span>`)
-                .join('');
+            const topCapEl = document.getElementById('topCaptured');
+            const bottomCapEl = document.getElementById('bottomCaptured');
+            if (!topCapEl || !bottomCapEl) return;
+
+            if (isReplayMode) {
+                topCapEl.innerHTML = '';
+                bottomCapEl.innerHTML = '';
+                return;
+            }
+
+            const order = { Q: 1, R: 2, B: 3, N: 4, P: 5, K: 0 };
+            const sortFn = (a, b) => (order[a[1]] || 9) - (order[b[1]] || 9);
+
+            const whiteCaps = [...capturedByWhite].sort(sortFn).map(p => PIECE_SYMBOLS_SMALL[p]).join('');
+            const blackCaps = [...capturedByBlack].sort(sortFn).map(p => PIECE_SYMBOLS_SMALL[p]).join('');
 
             if (!isFlipped) {
-                topCap.innerHTML = formatList(capturedByBlack);
-                bottomCap.innerHTML = formatList(capturedByWhite);
+                topCapEl.textContent = blackCaps;
+                bottomCapEl.textContent = whiteCaps;
             } else {
-                topCap.innerHTML = formatList(capturedByWhite);
-                bottomCap.innerHTML = formatList(capturedByBlack);
+                topCapEl.textContent = whiteCaps;
+                bottomCapEl.textContent = blackCaps;
             }
         }
 
         function renderMoveHistory() {
-            const t = I18N[currentLang];
             const listEl = document.getElementById('moveHistoryList');
+            if (!listEl) return;
+            const t = I18N[currentLang];
             const activeMoves = isReplayMode ? replayMovesData : moveHistory;
 
             if (activeMoves.length === 0) {
@@ -3424,37 +4045,42 @@
                 const wMove = activeMoves[i];
                 const bMove = activeMoves[i + 1];
 
-                const wActive = isReplayMode && replayStepIndex === i ? 'bg-[#81b64c]/30 text-white rounded px-1.5' : '';
-                const bActive = isReplayMode && replayStepIndex === i + 1 ? 'bg-[#81b64c]/30 text-white rounded px-1.5' : '';
-
-                const wBadge = (isReplayMode && wMove && wMove.analysis)
-                    ? `<span class="ml-1 px-1 rounded text-[9px] font-extrabold text-white" style="background:${wMove.analysis.color}">${wMove.analysis.symbol}</span>`
-                    : '';
-                const bBadge = (isReplayMode && bMove && bMove.analysis)
-                    ? `<span class="ml-1 px-1 rounded text-[9px] font-extrabold text-white" style="background:${bMove.analysis.color}">${bMove.analysis.symbol}</span>`
-                    : '';
+                const renderCell = (m, idx) => {
+                    if (!m) return `<div class="col-span-5"></div>`;
+                    const isSelectedReplay = isReplayMode && replayStepIndex === idx;
+                    const showBadge = isReplayMode || (m.analysis && m.analysis.category === 'brilliant');
+                    const badgeHtml = (showBadge && m.analysis)
+                        ? `<span class="inline-flex items-center justify-center px-1 py-0.2 rounded text-[9px] font-black text-white ml-1" style="background:${m.analysis.color}">${m.analysis.symbol}</span>`
+                        : '';
+                    const clickAttr = isReplayMode ? `onclick="goToReplayStep(${idx}, false)"` : '';
+                    const highlightCls = isSelectedReplay ? 'bg-[#1baca6]/30 text-white rounded px-1.5 py-0.5 ring-1 ring-[#1baca6]' : 'text-gray-100';
+                    return `
+                        <div ${clickAttr} class="col-span-5 font-semibold flex items-center cursor-pointer hover:text-white ${highlightCls}">
+                            <span>${m.san}</span>
+                            ${badgeHtml}
+                        </div>
+                    `;
+                };
 
                 html += `
-                    <div class="px-4 py-1.5 grid grid-cols-12 items-center hover:bg-[#2a2724] transition">
-                        <div class="col-span-2 text-gray-500 font-semibold">${moveNum}.</div>
-                        <div ${isReplayMode ? `onclick="goToReplayStep(${i}, true)"` : ''} class="col-span-5 text-gray-100 font-semibold flex items-center ${isReplayMode ? 'cursor-pointer hover:text-[#81b64c]' : ''} ${wActive}">
-                            <span>${wMove ? wMove.san : ''}</span>${wBadge}
-                        </div>
-                        <div ${isReplayMode && bMove ? `onclick="goToReplayStep(${i + 1}, true)"` : ''} class="col-span-5 text-gray-300 font-semibold flex items-center ${isReplayMode && bMove ? 'cursor-pointer hover:text-[#81b64c]' : ''} ${bActive}">
-                            <span>${bMove ? bMove.san : ''}</span>${bBadge}
-                        </div>
+                    <div class="px-4 py-1.5 grid grid-cols-12 items-center hover:bg-[#302e2b] transition">
+                        <div class="col-span-2 text-gray-500">${moveNum}.</div>
+                        ${renderCell(wMove, i)}
+                        ${renderCell(bMove, i + 1)}
                     </div>
                 `;
             }
             listEl.innerHTML = html;
-            if (!isReplayMode) listEl.scrollTop = listEl.scrollHeight;
+
+            if (!isReplayMode) {
+                listEl.scrollTop = listEl.scrollHeight;
+            }
         }
 
-        // Inisialisasi Lobby saat halaman siap
+        // Inisialisasi Awal
         window.addEventListener('DOMContentLoaded', () => {
             loadSavedPreferences();
         });
     </script>
 </body>
 </html>
-```
